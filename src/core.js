@@ -75,27 +75,74 @@ export function parsePNG(buffer) {
 }
 export async function expandFiles(files) {
   const output=[];let total=0;
-  async function add(file,name) { total+=file.size;assert(total<=250*1024*1024,'一次导入最多 250 MB。');assert(output.length<500,'一次导入最多 500 个文件。');Object.defineProperty(file,'localPath',{value:name||file.webkitRelativePath||file.name,configurable:true});output.push(file); }
+  async function add(file,name,scope) { assert(file.size<=MAX_FILE,`${file.name} 超过 100 MB 限制。`);total+=file.size;assert(total<=250*1024*1024,'一次导入最多 250 MB。');assert(output.length<500,'一次导入最多 500 个文件。');Object.defineProperty(file,'localPath',{value:name||file.webkitRelativePath||file.name,configurable:true});Object.defineProperty(file,'importScope',{value:scope,configurable:true});output.push(file); }
+  const looseScope={};
   for(const file of files) {
     assert(file.size<=MAX_FILE,`${file.name} 超过 100 MB 限制。`);
     if(['zip','lottie'].includes(ext(file.name))) {
       const {default:JSZip}=await import('jszip');const zip=await JSZip.loadAsync(await file.arrayBuffer());
       const entries=Object.values(zip.files).filter(f=>!f.dir&&!f.name.includes('__MACOSX'));
       assert(entries.length<=500,'压缩包文件数过多。');
-      let declared=0;for(const e of entries) {declared+=e._data?.uncompressedSize||0;assert(declared<=250*1024*1024,'压缩包解压体积超过 250 MB。');}
-      for(const entry of entries) { const data=await entry.async('uint8array');await add(new File([data],basename(entry.name)),`${stem(file.name)}/${entry.name}`); }
-    } else await add(file);
+      const scope={};let declared=0;for(const e of entries) {assert(Number.isSafeInteger(e._data?.uncompressedSize)&&e._data.uncompressedSize>=0&&e._data.uncompressedSize<=MAX_FILE,'压缩包单文件解压大小无效或超过 100 MB。');declared+=e._data.uncompressedSize;assert(declared<=250*1024*1024,'压缩包解压体积超过 250 MB。');}
+      for(const entry of entries) { const data=await entry.async('uint8array');await add(new File([data],basename(entry.name)),`${stem(file.name)}/${entry.name}`,scope); }
+    } else await add(file,undefined,looseScope);
   }
   return output;
 }
 export function findLocal(files,path,base='') {
-  const clean=p=>p.replace(/\\/g,'/').replace(/^\.\//,'');const target=clean(path),folder=clean(base).split('/').slice(0,-1).join('/');
-  const exact=files.find(f=>clean(f.localPath||f.name)===(folder?folder+'/':'')+target)||files.find(f=>clean(f.localPath||f.name)===target);
-  if(exact) return exact;
+  const target=String(path).replace(/\\/g,'/').replace(/^\.\//,'');
+  if(!target||/^(?:[a-z][a-z0-9+.-]*:|\/)/i.test(target))return undefined;
+  const folder=base.replace(/\\/g,'/').split('/').slice(0,-1).join('/');
+  const relative=normalizePath((folder?folder+'/':'')+target);
+  if(relative===null)return undefined;
+  const exact=files.filter(f=>pathOf(f)===relative);
+  assert(exact.length<=1,`资源 ${path} 有多个同路径文件，请重新导入单独素材包。`);
+  if(exact.length)return exact[0];
+  if(folder)return undefined; // A missing bundled dependency cannot borrow a sibling package's image.
   const matches=files.filter(f=>basename(f.name)===basename(target));
-  assert(matches.length<=1,`资源 ${path} 有多个同名文件，请分别导入或保留目录结构。`);return matches[0];
+  assert(matches.length<=1,`资源 ${path} 有多个同名文件，请分别导入或保留目录结构。`);return matches[0]&&pathOf(matches[0])===matches[0].name?matches[0]:undefined;
 }
 export function download(name,data,type='application/json') { const binary=data instanceof Blob||data instanceof ArrayBuffer||ArrayBuffer.isView(data);const a=document.createElement('a'),url=URL.createObjectURL(new Blob([binary||typeof data==='string'?data:JSON.stringify(data,null,2)],{type}));a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000); }
 export async function imageFrom(url) {const image=new Image();image.src=url;await image.decode();return image;}
 export function canvasIn(host,w,h) { pixelBudget(w,h);const c=document.createElement('canvas');c.width=w;c.height=h;host.replaceChildren(c);return c; }
 export function resourceURL(file, urls) {const url=URL.createObjectURL(file);urls.push(url);return url;}
+
+// Validate before allocating a canvas/starting a third-party runtime; never coerce input.
+export function validateMeta({width,height,fps,frames,duration}) {
+  assert(Number.isFinite(width)&&Number.isFinite(height)&&width>0&&height>0&&width<=8192&&height<=8192,'画布尺寸无效或超过 8192 像素。');
+  pixelBudget(width,height);
+  assert(Number.isFinite(fps)&&fps>0&&fps<=240&&Number.isInteger(frames)&&frames>0&&frames<=1000000&&Number.isFinite(duration)&&duration>0&&duration<=86400,'动画帧率、帧数或时长无效。');
+}
+export function validateLottie(data) {
+  assert(data&&Array.isArray(data.layers)&&Number.isInteger(data.w)&&Number.isInteger(data.h)&&Number.isFinite(data.ip)&&Number.isFinite(data.op),'不是有效的 Lottie JSON。');
+  const frames=Math.ceil(data.op-data.ip);
+  validateMeta({width:data.w,height:data.h,fps:data.fr,frames,duration:(data.op-data.ip)/data.fr});
+  assert(data.assets===undefined||Array.isArray(data.assets),'Lottie assets 无效。');
+}
+function normalizePath(value){
+  const parts=[];for(const p of value.replace(/\\/g,'/').split('/')){
+    if(!p||p==='.')continue;
+    if(p==='..'){if(!parts.length)return null;parts.pop();}else parts.push(p);
+  }return parts.join('/');
+}
+export function pathOf(file){const path=normalizePath(file.localPath||file.webkitRelativePath||file.name);assert(path,'素材路径无效。');return path;}
+export function manifestPath(file,primary){
+  const base=pathOf(primary).split('/').slice(0,-1),path=pathOf(file).split('/');
+  while(base.length&&path.length&&base[0]===path[0]){base.shift();path.shift();}
+  return [...base.map(()=> '..'),...path].join('/');
+}
+export function sameFolder(a,b){return a.split('/').slice(0,-1).join('/')===b.split('/').slice(0,-1).join('/');}
+export function selectCompanion(file,candidates,primaryFiles=[file]){
+  const path=pathOf(file), same=candidates.filter(f=>sameFolder(path,pathOf(f))&&stem(basename(pathOf(f)))===stem(basename(path)));
+  assert(same.length<=1,'发现同路径配置冲突，请重新导入单独素材包。');
+  if(same.length)return same[0];
+  const nearby=candidates.filter(f=>sameFolder(path,pathOf(f)));
+  // A unique fallback must be unambiguous for this folder, not the entire library.
+  const primaries=primaryFiles.filter(f=>sameFolder(path,pathOf(f)));
+  if(nearby.length===1&&primaries.length===1)return nearby[0];
+  return undefined;
+}
+export function reconcileTimeline(state,duration,{reset=false}={}) {
+  const result=normalizeSettings(state,duration);
+  return {time:reset?0:result.time,rangeStart:result.rangeStart,rangeEnd:result.rangeEnd};
+}
