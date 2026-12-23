@@ -1,27 +1,69 @@
 # MotionScope
 
+**Local-first animation review & handoff workbench · v0.3.0**
+
 [![Live Demo](https://img.shields.io/badge/Live-Demo-8062D6?style=for-the-badge&logo=githubpages&logoColor=white)](https://rendonglugit.github.io/MotionScope/)
 [![Deploy GitHub Pages](https://github.com/rendonglugit/MotionScope/actions/workflows/pages.yml/badge.svg)](https://github.com/rendonglugit/MotionScope/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**[🌐 Live Demo · 在线体验](https://rendonglugit.github.io/MotionScope/)** · [格式与使用说明](#导入约定) · [部署状态](https://github.com/rendonglugit/MotionScope/actions/workflows/pages.yml)
+**[🌐 在线体验](https://rendonglugit.github.io/MotionScope/)** · [快速开始](#快速开始) · [支持格式](#导入约定) · [动态替换](#动态资源验收) · [开发与部署](#本地运行)
 
-为语聊房 / 直播动效交付打造的开源预览与检查工具。纯前端，通过 GitHub Pages 部署；不需要账号、服务器或数据库。
+面向语聊房、直播及社交 App 礼物动效的开源交付验收工作台。设计、产品、QA 和客户端开发可以在同一工具中检查素材、模拟业务场景、验证图文替换、对比版本并交接报告。
 
-## 已实现
+**本地解码，不上传素材；无需登录、服务器或数据库。** 通过 GitHub Pages 使用，适合日常动效交付前的检查，但不代替原生 SDK 真机验证。
 
-- **全部 10 类格式都有默认文件**：Lottie、PAG、SVGA、VAP、YYEVA、Spine、Spritesheet、APNG、WebP、GIF。每份示例可下载，来源与许可在信息面板及 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 中说明。
-- 文件、多文件、文件夹、ZIP / dotLottie 导入；独立素材包关联、同名冲突与缺失提示。
-- 播放 / 暂停、精确帧索引跳转、逐帧、倍速、循环、A–B 区间；I/O 设置候选区间点。
-- 棋盘 / 白 / 深色 / 自定义 / 房间截图背景、9:16 语聊房及直播间模拟、缩放、边界、当前透明帧 PNG 导出。
-- 固定参考帧 A，对比另一素材版本或时间点 B：并排、同尺寸滑动与透明像素差异图；不启动第二个解码器。
-- 验收工作流：手动检查清单、自定义规格规则、帧时间点问题标记及解决状态；检查结果随报告导出和恢复，支持一键复制 Markdown 验收摘要。
-- 界面：系统/浅色/深色主题，本地与示例素材筛选、移除；窄屏素材/预览/检查三视图。
-- 尺寸、体积、时长、帧率、帧数来源、播放器版本；格式特有的动态资源与 API 参考。
-- **动态资源验收工作台**：按原始 key + 类型识别和绑定业务槽位，图文独立、单槽/批量替换、复位、每素材会话状态、七种图文测试样例和图片适配/文字样式选项。PAG 可编辑文本/图片官方示例；Spine 支持普通 region 图片替换与组合皮肤。
-- 原图及替换图片 SHA-256 验收案例（不包含图片原件），支持缺失图片重选校验；附原生接入说明。见 [动态工作台 v0.3](docs/dynamic-workbench.md) 和 [Android / iOS 参考](docs/native-dynamic-bindings.md)。
-- Spine 4.2 动作、皮肤和调试骨骼；规则雪碧图行列 / 有效帧数 / FPS、原图及网格查看。
-- 检查报告与配置导出、主文件及配套文件 SHA-256 校验后恢复设置与文字；素材、替换图片、房间截图不打包。
+## 快速开始
+
+1. 打开[在线工作台](https://rendonglugit.github.io/MotionScope/)，直接选择内置示例体验，无需安装。
+2. 拖入自己的动画文件或完整素材包，检查尺寸、时长、资源依赖和播放效果。
+3. 设置透明背景或 9:16 语聊房 / 直播间场景；定位关键帧、固定参考帧，切换素材进行版本对比。
+4. 进入「动态资源」，确认业务字段、应用测试数据，再进入「验收」记录问题和规格约束。
+5. 复制 Markdown 摘要或导出 JSON 检查配置，与原素材包分别交接；接收方重新导入素材后恢复检查记录。
+
+## v0.3 更新重点
+
+- **动态槽位契约**：按真实 key / editableIndex 与资源类型定位；绑定昵称、头像、房间、连击等业务字段，标记必填项。
+- **业务压力场景**：常规、超长昵称、阿拉伯语 / RTL、Emoji、空值与缺省头像、横图、纵图七类可复用测试数据；单槽、批量应用及独立恢复。
+- **可复现交接**：替换图片 SHA-256、图文独立状态、每素材会话保留、原生 Android / iOS 绑定示例。
+- **格式扩展**：内置 PAG 可编辑图文真实样例；Spine 4.2 普通 region 图片替换与组合皮肤。
+
+v0.2 建立了版本对比、场景模拟、规格约束、问题标记和验收报告；v0.3 在此基础上完善动态资源验收。
+
+## 核心功能
+
+| 工作环节 | 已实现能力 |
+| --- | --- |
+| 导入与素材管理 | 10 类格式、12 个内置示例；文件、多文件、文件夹、ZIP / dotLottie；独立素材包关联、同名冲突与缺失提示 |
+| 播放与检查 | 播放 / 暂停、逐帧、帧索引跳转、倍速、循环、A–B 区间（I/O 设置候选点）；尺寸、体积、时长、帧率、帧数来源、播放器版本 |
+| 场景与画面 | 透明棋盘、白色、深色、自定义背景和房间截图；9:16 语聊房及直播间模拟、缩放、边界、当前透明帧 PNG 导出 |
+| 版本对比 | 固定参考帧 A，与另一素材或时间点 B 并排、同尺寸滑动及透明像素差异图；不启动第二个解码器 |
+| 验收协作 | 手动检查清单、项目规格规则、帧时间点问题标记及解决状态；复制 Markdown 摘要、导出可恢复 JSON 配置 |
+| 格式专属 | 动态槽位与 API 参考；Spine 动作、皮肤及调试骨骼；规则雪碧图行列、有效帧数、FPS、原图与网格预览 |
+| 界面 | 系统 / 浅色 / 深色主题、本地与示例素材筛选及移除、窄屏素材 / 预览 / 检查三视图 |
+
+内置示例覆盖 Lottie、PAG、SVGA、VAP、YYEVA、Spine、Spritesheet、APNG、WebP、GIF，可下载；来源与许可见素材信息及 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## 动态资源验收
+
+支持的替换能力取决于素材的结构和导出选项；能被识别的图层不一定是业务可交付槽位，需由设计与开发确认。
+
+| 格式 | 文字 | 图片 / 皮肤 | 定位方式与限制 |
+| --- | --- | --- | --- |
+| SVGA | 支持叠加文字 | 支持位图 | imageKey + 类型，同一 key 的图文独立；Web 文字排版与原生可能不同 |
+| Lottie | 支持可识别文字层 | 支持图像资产 | JSON 图层路径 / asset ID，原生 KeyPath 需另行确认；字形导出可能限制替换 |
+| PAG | 支持可编辑文字 | 支持可编辑图片 | editableIndex；同索引图层一起修改，不可编辑图层不提供替换 |
+| VAP | 支持融合文字 | 支持融合图片 | srcTag，尊重素材 fitType；自定义文字样式采用本地栅格预览 |
+| YYEVA | 支持融合文字 | 支持融合图片 | effectTag，须完整精确匹配 |
+| Spine 4.2 | 不提供 | 普通 region 图片、组合现有皮肤 | skin / slot / attachment；不支持 mesh 或 sequence 图片替换 |
+| Spritesheet / APNG / WebP / GIF | 不提供 | 不提供 | 播放、检查与帧导出，不提供业务动态槽位 |
+
+**操作示例**：选择 PAG 可编辑文字或图片示例，在「动态资源」中设置业务字段 → 选择测试预设并点击「生成并应用」，或手动选择本地图文并点击「应用单槽 / 应用全部待修改」→ 检查适配、溢出与遮挡 → 点击「复制绑定契约」，将实际 key、类型、尺寸和预览参数交给客户端开发。可按 key、类型和修改状态筛选槽位；恢复默认不会影响其他槽位。
+
+图片支持素材原样、CenterCrop、AspectFit、FitXY 和圆形裁剪；文字可设置字体、字号、颜色、加粗、缩小或单行省略，实际效果受格式与可用字体影响。必填计数只代表是否已应用，不是自动质量验收。
+
+导出的 JSON 记录已应用状态、绑定、适配与图片哈希，不嵌入原始图片；私人图像需要重选同一原图并校验 SHA-256。待应用草稿不会进入报告，合成预设能否自动恢复取决于哈希校验结果。
+
+详细说明：[动态工作台 v0.3](docs/dynamic-workbench.md) · [Android / iOS 原生接入参考](docs/native-dynamic-bindings.md)。
 
 ## 典型验收流程
 
@@ -95,13 +137,30 @@ VAP 使用视频解码帧同步调度，暂停后停止绘制，连续拖动进�
 
 - `src/main.js`：工作台、文件列表、交接配置与播放调度。
 - `src/core.js`：格式识别、资源关联、ZIP 限制、动图元信息及网格校验。
-- `src/adapters/`：统一 `meta / seek / replace / snapshot / destroy` 格式适配接口。
+- `src/adapters/`：各格式适配器，统一 `meta / seek / snapshot / destroy` 基础接口，动态格式实现 `replaceBatch`。
+- `src/dynamic.js` / `src/dynamic-panel.js`：动态槽位模型、绑定契约、测试数据、图片适配以及验收界面。
 - `public/samples/`：随站点发布的默认素材。
 - `tests/core.test.js`：解析边界、时间语义、资源关联、压缩包、默认文件真实性。
 - `tests/review.test.js`：元数据校验、VAP box、素材包隔离与配置路径/时间线回归。
-- `scripts/`：原创建例生成、官方示例采集、许可收集。
+- `tests/dynamic.test.js`：图文独立槽位、配置恢复、业务绑定、图片适配、文本测试数据。
+- `scripts/`：原创示例生成、官方示例采集、许可收集。
 - `docs/需求评估与竞品调研.md`：实现前的研究。
+
+## 产品边界与后续方向
+
+- 当前定位是浏览器动效预检与交付协作，不是 AE / Spine 编辑器；替换不会改写源动画，报告也不会打包素材。
+- 原生 SDK 版本、字体、视频定位、复杂 RTL / Emoji 排版、音频与实际设备性能仍需 Android / iOS 真机验收；不把网页 FPS 或差异百分比当作原生性能或合格结论。
+- 后续方向：批量素材规格汇总、可打印报告、受控 PNG 帧序列 / 关键帧联系表，以及独立原生运行时对照。以上为规划，非当前已实现功能。
+
+## 文档索引
+
+- [工作台设计与竞品调研 v0.2](docs/workbench-v02.md)
+- [动态资源验收工作台 v0.3](docs/dynamic-workbench.md)
+- [Android / iOS 原生动态接口参考与验收边界](docs/native-dynamic-bindings.md)
+- [VAP 调度与回归验证](docs/VAP-review.md)
+- [安全和验收准确性修复](docs/inspection-hardening.md)
+- [第三方运行时与素材许可](THIRD_PARTY_NOTICES.md)
 
 ## 许可
 
-应用代码及原创建例为 MIT。播放器和第三方示例保留各自许可；**Spine Runtime 使用独立许可**，请阅读 [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license) 和随工程提供的许可文本。开源应用本身不授予 Spine Editor 许可。
+应用代码及原创示例为 MIT。播放器和第三方示例保留各自许可；**Spine Runtime 使用独立许可**，请阅读 [Spine Runtimes License](https://esotericsoftware.com/spine-runtimes-license) 和随工程提供的许可文本。开源应用本身不授予 Spine Editor 许可。
