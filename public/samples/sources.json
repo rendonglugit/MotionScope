@@ -30,5 +30,17 @@
     "npmVersion": "video-animation-player@1.0.5",
     "bytes": 36426,
     "sha256": "3c0383cf46c1b5c7401c601c5250d5ce210f792c758ff60e36c58e769e39abb6"
+  },
+  {
+    "name": "pag-text.pag",
+    "url": "https://media.githubusercontent.com/media/Tencent/libpag/8a63822b0f64f899f07e36ca9f6a183adb7e5525/assets/test2.pag",
+    "bytes": 2640,
+    "sha256": "7074467a96fc720fee9b9772d4359bee9b3c955210653fa446e0d54dc9789bfd"
+  },
+  {
+    "name": "pag-image.pag",
+    "url": "https://media.githubusercontent.com/media/Tencent/libpag/8a63822b0f64f899f07e36ca9f6a183adb7e5525/assets/replacement.pag",
+    "bytes": 12082,
+    "sha256": "ee3cd36971d332c82ea1d53d34065697dfe6c4c1c38d91d9d29e954ad2448eb3"
   }
 ]

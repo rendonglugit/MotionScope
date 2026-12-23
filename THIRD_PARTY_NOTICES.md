@@ -26,6 +26,7 @@ Original works `starlight.json`, `sparkle-sprite.png`, `sparkle.gif`, `sparkle.a
 Official repository examples are unmodified:
 
 - `logo.pag`: Tencent/libpag, `assets/PAG_LOGO.pag` at commit `8a63822b0f64f899f07e36ca9f6a183adb7e5525`. Downloaded via GitHub media endpoint to resolve Git LFS. Repository license: Apache-2.0 with third-party notices. PAG branding belongs to its owner; inclusion is for format demonstration, not an endorsement.
+- `pag-text.pag` and `pag-image.pag`: Tencent/libpag official API examples `assets/test2.pag` and `assets/replacement.pag`, respectively, at the same pinned commit as `logo.pag`. Unmodified assets, Apache-2.0 repository license with bundled notices.
 - `rose.svga`: svga/SVGAPlayer-Web, `tests/samples/rose.svga` at commit `a218cbeca656a748d0384a06b07844e91e46b5fa`. Repository license: Apache-2.0.
 - `vap-gift.mp4` and `vap-gift.json`: Tencent VAP Web demo, distributed in `video-animation-player@1.0.5`, `demo/src/components/demo.{mp4,json}`. MIT project. Filenames changed only to make the protocol explicit.
 - `yyeva-gift.mp4`: yylive/YYEVA-Web, `projects/es5-demo/public/demo3/dynamic_264_mid.mp4` at commit `575cf8fc6e0b80b113a57fbd021b44bcd8357cd9`. Apache-2.0 project. Filename changed only.

@@ -8,6 +8,8 @@ import {normalizeReview,reviewSummary,reviewContext,frameDifference,BUDGET_FIELD
 import {reviewCounts,reviewPanel} from './review-panel.js';
 import {snapshotCanvas,MAX_COMPARE_PIXELS} from './frame-capture.js';
 import {sceneMockup} from './scenes.js';
+import {dynamicSlots,slotKey,createDynamicCase,normalizeOptions,normalizedBinding,bindingFor,portableDynamic,normalizePortable,caseSummary,imageInput,presetText,presetImage,restorePresetImage,prepareDynamic} from './dynamic.js';
+import {dynamicPanel} from './dynamic-panel.js';
 const icons={Activity,Upload,Plus,Search,Play,Pause,SkipBack,SkipForward,Repeat,RotateCcw,Maximize,Scan,Download,ShieldCheck,Info,ChevronLeft,ChevronRight,FileJson,Image,Code,FolderOpen,X,Copy,BookOpen,Check,Layers,MousePointer2,Camera,ArrowUpRight,Pin,GitCompareArrows,Flag,Trash2};
 const icon=(name)=>`<i data-lucide="${name}"></i>`;
 const refreshIcons=()=>createIcons({icons,attrs:{'aria-hidden':'true'}});
@@ -25,20 +27,22 @@ const samples=[
  {format:'APNG',name:'sparkle.apng',label:'流光星环',files:['sparkle.apng'],source:'MotionScope 原创 · MIT'},
  {format:'WebP',name:'sparkle.webp',label:'流光星环',files:['sparkle.webp'],source:'MotionScope 原创 · MIT'},
  {format:'GIF',name:'sparkle.gif',label:'流光星环',files:['sparkle.gif'],source:'MotionScope 原创 · MIT'},
+ {format:'PAG',name:'pag-text.pag',label:'PAG 可编辑文字',files:['pag-text.pag'],source:'Tencent / libpag 官方 API 示例 test2.pag · Apache-2.0',url:'https://github.com/Tencent/libpag/blob/8a63822b0f64f899f07e36ca9f6a183adb7e5525/assets/test2.pag'},
+ {format:'PAG',name:'pag-image.pag',label:'PAG 可编辑图片',files:['pag-image.pag'],source:'Tencent / libpag 官方 API 示例 replacement.pag · Apache-2.0',url:'https://github.com/Tencent/libpag/blob/8a63822b0f64f899f07e36ca9f6a183adb7e5525/assets/replacement.pag'},
 ].map((s,i)=>({...s,id:`demo-${i}`,demo:true}));
 let entries=[...samples],active=null,adapter=null,urls=[],tab='overview',loading=false,loadId=0;
 let libraryMode='all',reference=null,view='preview';
 let state={time:0,playing:false,speed:1,loop:true,background:'checker',color:'#eae6f3',zoom:'fit',border:false,rangeStart:0,rangeEnd:null};
 const seekTasks=createLatestTask();
 let seekVersion=0;
-let busy=false,importing=false,attachTarget=null,playVersion=0,lastTick=performance.now(),lastUI=0,replaceValues=Object.create(null);
+let busy=false,importing=false,attachTarget=null,playVersion=0,lastTick=performance.now(),lastUI=0;
 document.querySelector('#app').innerHTML=`
 <header><div class="brand"><div class="brand-mark">${icon('activity')}</div><span>Motion<span>Scope</span></span><small>BETA</small></div><nav aria-label="主导航"><button class="active" id="nav-workbench">预览工作台</button><button id="nav-capabilities">格式支持</button><button id="nav-guide">使用指南</button></nav><div class="header-actions"><label class="theme-control"><span>主题</span><select id="theme-choice" aria-label="界面主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><div class="privacy">${icon('shield-check')}文件仅在本地处理</div><button id="export-top" class="quiet">${icon('download')}<span>导出检查报告</span></button></div></header>
 <section class="workspace-title"><div><h1>动效验收工作台</h1><p>本地预览 · 逐帧检查 · 版本对比 · 验收交接</p></div><button class="primary" id="upload-main">${icon('upload')}导入素材 <kbd style="background:#ffffff20;border-color:#ffffff30;color:white">⌘ O</kbd></button></section>
 <div class="mobile-views" role="tablist" aria-label="工作区"><button role="tab" data-view="library" aria-selected="false">素材</button><button role="tab" data-view="preview" aria-selected="true">预览</button><button role="tab" data-view="inspect" aria-selected="false">检查</button></div><main class="shell"><aside class="panel sidebar"><div class="panel-heading"><span>素材库 <span id="file-count" class="count">10</span></span><button class="icon quiet" id="add-files" aria-label="添加素材">${icon('plus')}</button></div><div class="library-filter"><input class="search" id="search" type="search" placeholder="搜索文件或格式…" aria-label="搜索素材"/></div><div class="library-types" role="group" aria-label="素材来源"><button data-library="all" aria-pressed="true">全部</button><button data-library="local" aria-pressed="false">本地</button><button data-library="demo" aria-pressed="false">示例</button></div><div class="section-label" id="library-label">素材列表</div><div id="file-list" class="file-list"></div><div class="sidebar-bottom"><button id="upload-folder">${icon('folder-open')}导入文件夹 / 素材包</button><p>支持拖拽 · ZIP 自动解包</p></div></aside>
 <section class="center"><div class="panel preview" id="preview"><div class="preview-top"><div class="current-file">${icon('file-json')}<strong id="current-name">星光礼盒.json</strong><span class="badge" id="current-format">LOTTIE</span></div><div class="toolbar"><button class="icon quiet" id="pin-frame" title="固定当前帧为参考" aria-label="固定参考帧">${icon('pin')}</button><button class="icon quiet" id="compare-frame" title="与已固定参考帧对比" aria-label="帧对比">${icon('git-compare-arrows')}</button><button class="icon quiet" id="reset" title="重新加载，恢复素材" aria-label="恢复素材">${icon('rotate-ccw')}</button><button class="icon quiet" id="screenshot" title="导出当前帧 PNG" aria-label="导出当前帧">${icon('camera')}</button><button class="icon quiet" id="fullscreen" title="全屏预览" aria-label="全屏预览">${icon('maximize')}</button></div></div><div class="stage" id="stage" data-bg="checker"><div class="stage-head"><span id="stage-mode">透明背景</span><span id="stage-size" class="mono">512 × 512</span></div><div class="stage-center" id="stage-center"><div id="scene-mock" class="scene-mock" hidden aria-hidden="true"></div><div class="artboard" id="artboard"></div></div><div class="stage-foot"><span id="stage-caption">拖入文件，开始检查</span><span>本地预览 · 不上传素材</span></div><div class="loading" id="loading"><div class="spinner"></div><span id="loading-text">正在准备播放器…</span></div></div><div id="reference-bar" class="reference-bar" hidden><span id="reference-info"></span><button id="pin-bar">固定参考帧</button><button id="compare-bar">对比当前帧</button><button class="quiet" id="clear-reference" aria-label="清除参考帧">清除</button></div><div class="playback"><div class="timeline-labels"><span>时间线 <strong id="frame-label" class="mono" title="帧索引从 0 开始">FRAME 000 / 120</strong></span><span id="fps-label" class="mono">30 FPS</span><div class="timeline-actions"><label class="frame-jump">跳帧<input id="frame-jump" type="number" min="0" step="1" value="0" aria-label="输入目标帧（从零开始）"/></label><button id="mark-frame" class="quiet" title="标记当前时间点" aria-label="标记当前帧">${icon('flag')}标记</button></div></div><input id="timeline" class="timeline" type="range" min="0" max="1000" value="0" step="1" aria-label="动画时间线"/><div class="mark-track" id="mark-track" hidden aria-label="时间点标记"></div><div class="transport"><div class="transport-group"><button id="first" title="第一帧" aria-label="第一帧">${icon('skip-back')}</button><button id="previous" title="上一帧 ←" aria-label="上一帧">${icon('chevron-left')}</button><button id="play" class="play" title="播放 / 暂停 空格" aria-label="播放">${icon('play')}</button><button id="next" title="下一帧 →" aria-label="下一帧">${icon('chevron-right')}</button><button id="last" title="最后一帧" aria-label="最后一帧">${icon('skip-forward')}</button></div><span id="time-display" class="time mono">00:00.00 / 00:04.00</span><div class="transport-group"><select id="speed" aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option></select><button id="loop" class="on" title="循环播放" aria-label="循环播放" aria-pressed="true">${icon('repeat')}</button></div></div></div><div class="stage-settings"><span>背景</span><div class="swatches"><button class="swatch selected" data-bg="checker" title="透明棋盘" aria-label="透明棋盘背景"></button><button class="swatch" data-bg="white" title="白色" aria-label="白色背景"></button><button class="swatch" data-bg="dark" title="深色" aria-label="深色背景"></button><input id="bg-color" type="color" value="#eae6f3" aria-label="自定义背景色"/></div><select id="scene-preset" aria-label="场景模拟"><option value="">模拟场景</option><option value="room">语聊房</option><option value="live">直播间</option></select><button id="scene-bg" class="quiet" title="导入房间截图作为背景">${icon('image')}背景图</button><div class="divider"></div><span>缩放</span><select class="zoom" id="zoom" aria-label="预览缩放"><option value="fit">适应画布</option><option value="0.5">50%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select><button class="quiet" id="bounds" aria-pressed="false">${icon('scan')}边界</button><button class="quiet" id="range-toggle" aria-expanded="false">A–B 区间</button><span id="range-chip" class="range-chip" hidden></span></div><div id="range-settings" class="stage-settings" hidden style="display:none;border-top:1px solid var(--line)"><label>起点 <input id="range-a" type="number" min="0" value="0" step="0.01" class="frame-input"/> s</label><label>终点 <input id="range-b" type="number" min="0" value="4" step="0.01" class="frame-input"/> s</label><button id="set-range-a" title="将当前时间设为起点（I）">设 A</button><button id="set-range-b" title="将当前时间设为终点（O）">设 B</button><button id="apply-range">应用区间</button><button id="clear-range" class="quiet">清除</button></div></div><div class="note-bar"><span class="dot"></span><span id="status-note">本地解码，无需上传。选择左侧示例，探索不同格式。</span></div></section>
 <aside class="panel right"><div class="tabs" role="tablist" aria-label="检查面板"><button data-tab="overview" class="active" role="tab" aria-selected="true">素材信息</button><button data-tab="resources" role="tab" aria-selected="false">动态资源</button><button data-tab="review" role="tab" aria-selected="false">验收</button><button data-tab="api" role="tab" aria-selected="false">API</button></div><div id="inspector" class="inspector"></div><div class="inspector-bottom"><button id="restore-config-direct" class="quiet">恢复配置</button><button id="export-config">${icon('file-json')}导出配置</button></div></aside></main>
-<footer><div class="formats-line"><span>支持格式</span>${formats.map(f=>`<span>${f}</span>`).join('')}</div><span><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 · MotionScope v0.2</span></footer>
+<footer><div class="formats-line"><span>支持格式</span>${formats.map(f=>`<span>${f}</span>`).join('')}</div><span><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 · MotionScope v0.3</span></footer>
 <input id="file-input" type="file" multiple hidden accept=".pag,.svga,.json,.lottie,.zip,.skel,.atlas,.mp4,.png,.apng,.webp,.gif,.jpg,.jpeg"/><input id="folder-input" type="file" webkitdirectory multiple hidden/><input id="scene-input" type="file" accept="image/*" hidden/><input id="config-input" type="file" accept=".json" hidden/>
 <dialog id="dialog"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="icon quiet" id="dialog-close" aria-label="关闭">${icon('x')}</button></div><div class="dialog-body" id="dialog-body"></div></dialog><div class="drop-overlay" id="drop-overlay">松开文件，开始预览</div><div id="toast" class="toast" role="status"></div>`;
 
@@ -55,7 +59,7 @@ function setView(next){view=next;$('#app').dataset.view=next;document.querySelec
 function setTab(next){tab=next;document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-selected',String(b.dataset.tab===tab));});renderInspector();}
 function getReview(entry=active){if(!entry)return normalizeReview();return entry.review??=normalizeReview();}
 function currentContext(){return reviewContext(adapter.meta,adapter.getSettings?.()||{},active?.grid||adapter.grid||null);}
-function currentConditions(){const settings=adapter.getSettings?.()||{};return [state.background,settings.skin,settings.mode,settings.debug?'骨骼调试':null,Object.keys(replaceValues).length?`动态替换 ${Object.keys(replaceValues).length} 项`:null].filter(Boolean).join(' · ');}
+function currentConditions(){const settings=adapter.getSettings?.()||{};return [state.background,settings.skin,settings.extraSkins?.join('+'),settings.mode,settings.debug?'骨骼调试':null,getCase().applied.size?`动态替换 ${getCase().applied.size} 项`:null].filter(Boolean).join(' · ');}
 function updateReference(){
   $('#reference-bar').hidden=!reference&&!narrow.matches;const label=reference?`A 参考 · ${reference.info.name} · F${reference.info.frame} / ${reference.info.time.toFixed(3)}s`:'固定一帧，对比版本';if($('#reference-info').textContent!==label)$('#reference-info').textContent=label;
   $('#pin-frame').classList.toggle('on',!!reference);$('#pin-frame').setAttribute('aria-pressed',String(!!reference));
@@ -87,7 +91,7 @@ async function load(entry){
   if(loading)return toast('正在加载素材，请稍候。');
   const token=++loadId;seekVersion++;loading=true;setPlaying(false);$('#loading').classList.add('visible');$('#loading-text').textContent=`正在加载 ${entry.format} 播放器…`;
   while(busy)await new Promise(resolve=>setTimeout(resolve,10));
-  disposeAdapter(adapter);adapter=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];active=entry;replaceValues=Object.create(null);state.time=0;state.rangeStart=0;state.rangeEnd=null;$('#current-name').textContent=entry.name;$('#current-format').textContent=entry.format.toUpperCase();renderLibrary();updateTransport();renderInspector();renderMarks();
+  disposeAdapter(adapter);adapter=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];active=entry;state.time=0;state.rangeStart=0;state.rangeEnd=null;$('#current-name').textContent=entry.name;$('#current-format').textContent=entry.format.toUpperCase();renderLibrary();updateTransport();renderInspector();renderMarks();
   $('#artboard').replaceChildren();$('#artboard').style.cssText='';$('#artboard').classList.toggle('bordered',state.border);
   try {
     const bundle=await getBundle(entry);entry.file=entry.file||bundle[0];
@@ -96,6 +100,13 @@ async function load(entry){
     entry.format=adapter.meta.format;$('#current-format').textContent=entry.format.toUpperCase();renderLibrary();
     if(entry.grid&&adapter.configure)adapter.configure(entry.grid);
     validateMeta(adapter.meta);
+    if(entry.dynamicFormat&&entry.dynamicFormat!==adapter.meta.format){entry.dynamicCase=createDynamicCase();}entry.dynamicFormat=adapter.meta.format;
+    const currentCase=getCase(entry),slots=dynamicSlots(adapter.resources);
+    if(currentCase.applied.size&&adapter.replaceBatch){
+      $('#loading-text').textContent='正在恢复当前素材的动态替换…';
+      try{await adapter.replaceBatch(await prepareDynamic(currentCase.applied,slots));}
+      catch(e){if(e.fatal)throw e;for(const [k,v] of currentCase.applied)if(!currentCase.draft.has(k))currentCase.draft.set(k,v);currentCase.applied.clear();toast('动态替换恢复失败，已保留待应用草稿。');}
+    }
     $('#stage-size').textContent=`${adapter.meta.width||'?'} × ${adapter.meta.height||'?'}`;
     $('#stage-caption').textContent=entry.demo?'内置示例 · '+(entry.label||entry.format):'本地素材 · '+bytes(entry.file.size);
     $('#status-note').textContent=adapter.native?'视频时间定位为近似值；App 效果仍需真机验证。':adapter.meta.frameSource+' · 文件保留在当前浏览器内';
@@ -265,32 +276,115 @@ function renderInspector(){
     root.querySelectorAll('.marker').forEach(b=>b.onclick=()=>seek(adapter.markers[+b.dataset.index].tm/m.fps));
     $('#download-sample')?.addEventListener('click',downloadSample);
   }else if(tab==='resources'){
-    root.innerHTML=`<h2>Dynamic resources</h2><p class="empty-small" style="padding:0">修改仅影响当前预览。${adapter.resources.length?'点击顶部重置可恢复原始素材。':'当前文件没有可替换的文字或图片。'}</p>${adapter.resources.map((r,i)=>`<div class="resource" data-resource="${i}"><label>${r.type==='text'?'T':'▧'} &nbsp;${esc(r.label)}</label>${r.type==='text'||r.type==='imageText'?`<input type="text" value="${esc(replaceValues[r.id]?.value||r.value||'')}" placeholder="输入预览文字" aria-label="${esc(r.label)}文字"/><button class="apply-text">应用文字</button>`:''}${r.type!=='text'?`<label style="margin:9px 0 4px">替换图片 <input type="file" accept="image/png,image/jpeg,image/webp" class="replace-image" aria-label="替换 ${esc(r.label)}"/></label>`:''}</div>`).join('')}${adapter.grid?`<div class="config-section"><h2>Spritesheet 网格</h2><div class="grid-form">${[['columns','列数'],['rows','行数'],['count','有效帧数'],['fps','FPS']].map(([k,n])=>`<label>${n}<input id="grid-${k}" type="number" min="1" value="${adapter.grid[k]}"/></label>`).join('')}</div><button id="apply-grid" style="margin-top:10px;font-size:11px">应用网格</button><div class="grid-modes"><button data-mode="frame">动画</button><button data-mode="grid">网格</button><button data-mode="original">原图</button></div></div>`:''}${adapter.actions?`<div class="config-section"><h2>Spine 动作与皮肤</h2><label>动作<select id="spine-action" class="form-input">${adapter.actions.map(a=>`<option ${adapter.getSettings?.().action===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label><label>皮肤<select id="spine-skin" class="form-input">${adapter.skins.map(a=>`<option ${adapter.getSettings?.().skin===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label><label><input type="checkbox" id="spine-debug" ${adapter.getSettings?.().debug?'checked':''}/> 显示骨骼 / 网格调试</label></div>`:''}`;
-    root.querySelectorAll('[data-resource]').forEach(el=>{const r=adapter.resources[+el.dataset.resource];el.querySelector('.apply-text')?.addEventListener('click',()=>replaceResource(r,el.querySelector('input[type=text]').value,'text'));el.querySelector('.replace-image')?.addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;if(file.size>10*1024*1024)return toast('替换图片最大 10 MB。');const target=adapter,entry=active;const reader=new FileReader();reader.onload=()=>{if(adapter===target&&active===entry&&!loading)replaceResource(r,reader.result,'image');};reader.readAsDataURL(file);});});
+    const slots=dynamicSlots(adapter.resources);root.innerHTML=dynamicPanel(slots,getCase(),m.format)+`${adapter.grid?`<div class="config-section"><h2>Spritesheet 网格</h2><div class="grid-form">${[['columns','列数'],['rows','行数'],['count','有效帧数'],['fps','FPS']].map(([k,n])=>`<label>${n}<input id="grid-${k}" type="number" min="1" value="${adapter.grid[k]}"/></label>`).join('')}</div><button id="apply-grid" style="margin-top:10px;font-size:11px">应用网格</button><div class="grid-modes"><button data-mode="frame">动画</button><button data-mode="grid">网格</button><button data-mode="original">原图</button></div></div>`:''}${adapter.actions?`<div class="config-section"><h2>Spine 动作与皮肤</h2><label>动作<select id="spine-action" class="form-input">${adapter.actions.map(a=>`<option ${adapter.getSettings?.().action===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label><label>皮肤<select id="spine-skin" class="form-input">${adapter.skins.map(a=>`<option ${adapter.getSettings?.().skin===a?'selected':''}>${esc(a)}</option>`).join('')}</select></label><p class="review-hint">追加皮肤（按列表顺序合并）</p><div class="skin-combo">${adapter.skins.filter(a=>a!==adapter.getSettings?.().skin).map(a=>`<label><input type="checkbox" data-extra-skin="${esc(a)}" ${adapter.getSettings?.().extraSkins?.includes(a)?'checked':''}/>${esc(a)}</label>`).join('')}</div><label><input type="checkbox" id="spine-debug" ${adapter.getSettings?.().debug?'checked':''}/> 显示骨骼 / 网格调试</label></div>`:''}`;
+    bindDynamicPanel(slots);
     $('#apply-grid')?.addEventListener('click',async()=>{const config=Object.fromEntries(['columns','rows','count','fps'].map(k=>[k,+$('#grid-'+k).value]));try{if(busy||loading)return;const target=adapter;await setPlaying(false);if(adapter!==target||loading)return;adapter.configure(config);active.grid=config;resetTimelineForAdapter();await seek(0);fit();$('#stage-size').textContent=`${m.width} × ${m.height}`;toast('网格已更新');}catch(e){toast(e.message);}});
     root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{adapter.setMode(b.dataset.mode);fit();});
-    $('#spine-action')?.addEventListener('change',async e=>{if(busy||loading)return;await setPlaying(false);adapter.setAction(e.target.value);resetTimelineForAdapter();await seek(0);fit();});$('#spine-skin')?.addEventListener('change',e=>adapter.setSkin(e.target.value));$('#spine-debug')?.addEventListener('change',e=>adapter.setDebug(e.target.checked));
+    $('#spine-action')?.addEventListener('change',async e=>{if(busy||loading)return;await setPlaying(false);adapter.setAction(e.target.value);resetTimelineForAdapter();await seek(0);fit();});$('#spine-skin')?.addEventListener('change',e=>{if(busy||loading)return;adapter.setSkin(e.target.value);renderInspector();});root.querySelectorAll('[data-extra-skin]').forEach(el=>el.onchange=()=>{if(busy||loading)return;adapter.setSkins?.(Array.from(root.querySelectorAll('[data-extra-skin]:checked'),x=>x.dataset.extraSkin));});$('#spine-debug')?.addEventListener('change',e=>adapter.setDebug(e.target.checked));
   }else if(tab==='review'){
     root.innerHTML=reviewPanel(getReview(),m,(active.bundle||[active.file]).reduce((n,f)=>n+f.size,0),currentContext(),state.time,currentFrame());bindReview();
   }else {
     const r=adapter.resources[0],key=JSON.stringify(r?.id||'resourceKey');
     const code={Lottie:`// 在原始 JSON 上修改后重新载入\n// 替换图片 asset.p（使用本地 URL）\nanimation.goToAndStop(30, true);\nanimation.setSpeed(0.5);`,PAG:`const doc = pagFile.getTextData(0);\ndoc.text = '预览昵称';\npagFile.replaceText(0, doc);\npagView.setProgress(0.5);\nawait pagView.flush();`,SVGA:`player.stepToFrame(30, false);\nplayer.setImage(localImageURL, ${key});\nplayer.setText('预览昵称', ${key});`,VAP:`new Vap({\n  container, src: localVideoURL,\n  config: vapJSON, mute: true,\n  [${key}]: localValue\n});\nplayer.setTime(1.5); // 秒，近似定位`,YYEVA:`await yyEva({\n  container, videoUrl: localFile,\n  useMetaData: true,\n  useVideoDBCache: false,\n  effects: { [${key}]: { text: '昵称' } }\n});`,Spine:`// 导出版本必须匹配运行时 4.2\nstate.setAnimation(0, ${JSON.stringify(adapter.actions?.[0]||'idle')}, true);\nskeleton.setSkinByName(${JSON.stringify(adapter.skins?.[0]||'default')});`,Spritesheet:`ctx.drawImage(image,\n  column * frameWidth, row * frameHeight,\n  frameWidth, frameHeight,\n  0, 0, frameWidth, frameHeight\n);`,GIF:'// gifuct-js 解码帧及 disposal\nconst frames = decompressFrames(parseGIF(buffer), true);\n// 按每帧 delay 合成；不能以 img 直接控制逐帧',APNG:'const png = UPNG.decode(buffer);\nconst frames = UPNG.toRGBA8(png);\n// png.frames[i].delay 为每帧时长（ms）',WebP:'// 解析 RIFF / ANMF\n// 按 duration、blend、disposal 合成帧\n// 平均 FPS 不代表每帧时长相同'}[m.format]||'// 参见对应格式官方文档';
-    root.innerHTML=`<h2>Runtime API</h2><p class="empty-small" style="padding:0">${esc(m.runtime)}<br/>下面为当前格式的集成参考，不执行输入代码。</p><pre class="api-code" id="api-code">${esc(code)}</pre><button id="copy-code" style="font-size:11px">${icon('copy')}复制示例</button><div class="config-section api-links"><a href="${docs[m.format]}" target="_blank" rel="noopener">查看官方 API 文档 ↗</a><p class="empty-small">支持能力受素材结构、导出选项及播放器版本影响。界面仅暴露当前素材中实际识别到的动态字段。</p></div>`;$('#copy-code').onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('API 示例已复制');}catch{toast('浏览器不允许访问剪贴板，请手动选择代码。');}};
+    root.innerHTML=`<h2>Runtime API</h2><p class="empty-small" style="padding:0">${esc(m.runtime)}<br/>下面为当前格式的集成参考，不执行输入代码。</p><pre class="api-code" id="api-code">${esc(code)}</pre><button id="copy-code" style="font-size:11px">${icon('copy')}复制示例</button><div class="config-section api-links"><a href="${docs[m.format]}" target="_blank" rel="noopener">查看官方 API 文档 ↗</a><p class="empty-small">支持能力受素材结构、导出选项及播放器版本影响。动态槽位绑定契约在动态资源栏生成。<br/><a target="_blank" rel="noopener" href="https://github.com/rendonglugit/MotionScope/blob/main/docs/native-dynamic-bindings.md">Android / iOS 原生接入参考 ↗</a></p></div>`;$('#copy-code').onclick=async()=>{try{await navigator.clipboard.writeText(code);toast('API 示例已复制');}catch{toast('浏览器不允许访问剪贴板，请手动选择代码。');}};
   }
   if(tab==='overview'||tab==='resources'){root.insertAdjacentHTML('beforeend',dependencyControls());bindRecovery();}
   refreshIcons();
 }
-async function replaceResource(r,value,type){
-  if(loading||!adapter)return;
-  const target=adapter;await setPlaying(false);seekVersion++;
-  while(busy)await new Promise(resolve=>setTimeout(resolve,10));
-  if(adapter!==target||loading)return;
-  busy=true;
-  try{if(type==='image'){const img=await imageFrom(value);pixelBudget(img.naturalWidth,img.naturalHeight);}else assert(typeof value==='string'&&value.length<=20000,'替换文字过长。');
-    if(adapter!==target||loading)return;await target.replace(r.id,value,type);replaceValues[r.id]={type,value};await target.seek(state.time);toast('替换已应用，仅影响本次预览');}
-  catch(e){if(e.fatal){disposeAdapter(target);if(adapter===target){urls.forEach(u=>URL.revokeObjectURL(u));urls=[];adapter=null;renderInspector();updateTransport();$('#status-note').textContent='播放器恢复失败，请重新加载素材。';}}toast(`替换失败：${e.message}`);}
-  finally{busy=false;}
+function getCase(entry=active){return entry?(entry.dynamicCase??=createDynamicCase()):createDynamicCase();}
+function legacyReplacements(dc){
+  const old=Object.create(null);for(const item of dc.applied.values())if(item.type==='image')old[item.id]={type:'image',requiresReselect:true};
+  for(const item of dc.applied.values())if(item.type==='text')old[item.id]={type:'text',value:item.value};
+  return old;
 }
+function dynamicFeedback(message,locked=false){
+  const status=$('#dynamic-status');if(status)status.textContent=message;
+  const panel=$('.dynamic-workbench');if(panel)panel.querySelectorAll('button,input,select,textarea').forEach(el=>{el.disabled=locked;});
+}
+async function commitDynamic(entry,next,keys=[],{keepDraft=false}={}){
+  const target=adapter,dc=getCase(entry);if(!target?.replaceBatch||active!==entry||loading||busy)return false;
+  await setPlaying(false);if(adapter!==target||active!==entry||loading||busy)return false;seekVersion++;busy=true;
+  dynamicFeedback('正在准备资源并一次性应用…',true);
+  try{
+    const slots=dynamicSlots(target.resources);const prepared=await prepareDynamic(next,slots);
+    if(adapter!==target||active!==entry)throw new Error('素材已切换。');
+    await target.seek(state.time);await target.replaceBatch(prepared);
+    dc.applied=next;
+    for(const key of keys){if(!keepDraft)dc.draft.delete(key);dc.pending.delete(key);}
+    toast(`已应用 ${next.size} 项动态替换。`);return true;
+  }catch(e){
+    if(e.fatal&&adapter===target){disposeAdapter(adapter);urls.forEach(u=>URL.revokeObjectURL(u));urls=[];adapter=null;$('#status-note').textContent='播放器恢复失败，请重新加载原素材。';}
+    toast(`动态替换失败，原状态已保留：${e.message}`);return false;
+  }finally{busy=false;dynamicFeedback('图片选择后为待应用。',false);if(active===entry&&!loading){renderInspector();updateTransport();}}
+}
+function bindDynamicPanel(slots){
+  if(!slots.length)return;
+  const entry=active,caseState=getCase(entry),current=()=>active===entry&&!!adapter&&!loading;
+  const rowFor=i=>document.querySelector(`[data-dyn-index="${i}"]`);
+  function readOptions(el,slot){
+    const values={};el.querySelectorAll('[data-option]').forEach(input=>values[input.dataset.option]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value);
+    return normalizeOptions(values,slot.type);
+  }
+  function stage(el,slot){
+    if(!current())return;
+    const old=caseState.draft.get(slot.key)||caseState.applied.get(slot.key)||caseState.pending.get(slot.key)||{};
+    const options=readOptions(el,slot),item={...old,id:slot.id,type:slot.type,options};
+    if(slot.type==='text')item.value=el.querySelector('[data-value]').value;
+    if(slot.type==='image'&&!item.value){if(caseState.pending.has(slot.key))caseState.pending.get(slot.key).options=options;return;}
+    caseState.draft.set(slot.key,item);markDraft(el);
+  }
+  function markDraft(el){const tag=el.querySelector('.dyn-status');tag.dataset.status='待应用';tag.textContent='待应用';el.dataset.changed='true';const summary=caseSummary(caseState,slots);$('.dyn-counters').innerHTML=`<span>${summary.applied} 已应用</span><span>${summary.draft} 待应用</span><span>${summary.pending} 待补图</span>${summary.missing.length?`<span class="dyn-warn">${summary.missing.length} 必填未替换</span>`:''}`;}
+  for(const [i,slot] of slots.entries()){
+    const el=rowFor(i);
+    el.querySelector('[data-value]')?.addEventListener('input',()=>stage(el,slot));
+    el.querySelectorAll('[data-option]').forEach(input=>input.onchange=()=>stage(el,slot));
+    const updateBinding=()=>{caseState.bindings.set(slot.key,normalizedBinding({name:el.querySelector('[data-binding]').value,required:el.querySelector('[data-required]').checked},slot.type));el.dataset.search=[slot.id,slot.label,el.querySelector('[data-binding]').value].join(' ').toLowerCase();const summary=caseSummary(caseState,slots);$('.dyn-counters').innerHTML=`<span>${summary.applied} 已应用</span><span>${summary.draft} 待应用</span><span>${summary.pending} 待补图</span>${summary.missing.length?`<span class="dyn-warn">${summary.missing.length} 必填未替换</span>`:''}`;};
+    el.querySelector('[data-binding]').onchange=updateBinding;el.querySelector('[data-required]').onchange=updateBinding;
+    el.querySelector('[data-image]')?.addEventListener('change',async e=>{
+      const file=e.target.files[0];if(!file)return;dynamicFeedback('正在读取本地图片及 SHA-256…',true);
+      try{const image=await imageInput(file,caseState.pending.get(slot.key)?.image);if(!current())return;
+        caseState.draft.set(slot.key,{id:slot.id,type:'image',options:readOptions(el,slot),...image});renderInspector();toast('图片已准备，点击应用单槽或应用全部。');
+      }catch(err){toast(err.message);}finally{dynamicFeedback('图片选择后为待应用。',false);}
+    });
+    el.querySelector('[data-apply]').onclick=async()=>{
+      if(!current())return;stage(el,slot);const item=caseState.draft.get(slot.key)||caseState.applied.get(slot.key);
+      if(!item||item.type==='image'&&!item.value)return toast('请先选择图片。');
+      const next=new Map(caseState.applied);next.set(slot.key,item);await commitDynamic(entry,next,[slot.key]);
+    };
+    el.querySelector('[data-reset]').onclick=async()=>{
+      if(!current()||busy)return;
+      if(!caseState.applied.has(slot.key)){caseState.draft.delete(slot.key);caseState.pending.delete(slot.key);renderInspector();return;}
+      const next=new Map(caseState.applied);next.delete(slot.key);await commitDynamic(entry,next,[slot.key]);
+    };
+  }
+  $('#apply-dynamic-all').onclick=async()=>{
+    const next=new Map(caseState.applied),keys=[];
+    for(const [key,item] of caseState.draft)if(item.type==='text'||item.value){next.set(key,item);keys.push(key);}
+    if(!keys.length)return toast('没有待应用修改。');await commitDynamic(entry,next,keys);
+  };
+  $('#dynamic-preset').onchange=e=>caseState.preset=e.target.value;
+  $('#apply-preset').onclick=async()=>{
+    if(!current()||busy)return;const preset=caseState.preset,include=$('#include-unbound').checked,keys=[],next=new Map(caseState.applied),generated=new Map();
+    const picked=slots.filter(s=>bindingFor(caseState,s).name||include);if(!picked.length)return toast('请先绑定业务字段，或勾选同时应用未绑定槽位。');
+    if(picked.some(slot=>caseState.pending.has(slot.key))&&!confirm('测试预设会替换这些待补原图的验收槽位，继续？'))return;
+    dynamicFeedback('正在生成本地测试样本…',true);
+    try{
+      for(const slot of picked){const bind=bindingFor(caseState,slot).name,old=caseState.draft.get(slot.key)||caseState.applied.get(slot.key),options=normalizeOptions(old?.options,slot.type);let item;
+        if(slot.type==='text')item={id:slot.id,type:'text',value:presetText(preset,bind),options};
+        else{const variant=bind==='sender.avatar'?'sender.avatar':bind==='receiver.avatar'?'receiver.avatar':'custom.image';if(!generated.has(variant))generated.set(variant,await presetImage(preset,variant));item={id:slot.id,type:'image',options,...generated.get(variant)};}
+        next.set(slot.key,item);caseState.draft.set(slot.key,item);keys.push(slot.key);
+      }
+      if(current())await commitDynamic(entry,next,keys);
+    }catch(e){toast(`预设生成失败：${e.message}`);}finally{dynamicFeedback('图片选择后为待应用。',false);}
+  };
+  $('#copy-bindings').onclick=async()=>{
+    const contract={format:adapter.meta.format,material:entry.name,slots:slots.map(s=>({id:s.id,type:s.type,label:s.label,width:s.width,height:s.height,range:s.range||null,fit:s.fit||null,nativeId:s.nativeId??null,policy:s.policy||null,binding:bindingFor(caseState,s),options:normalizeOptions(caseState.applied.get(s.key)?.options||caseState.pending.get(s.key)?.options,s.type)})),note:'业务绑定为人工确认结果；Web 预览不替代原生 SDK 验证。'};
+    const txt=JSON.stringify(contract,null,2);try{await navigator.clipboard.writeText(txt);toast('已复制动态槽位绑定契约。');}catch{download(stem(entry.name)+'.bindings.json',txt);toast('已下载动态槽位绑定契约。');}
+  };
+  function filter(){const q=$('#dynamic-search').value.toLowerCase(),kind=$('#dynamic-kind').value;document.querySelectorAll('.dyn-card').forEach(el=>el.hidden=!el.dataset.search.includes(q)||!(kind==='all'||kind===el.dataset.kind||kind==='changed'&&el.dataset.changed==='true'));}
+  $('#dynamic-search').oninput=filter;$('#dynamic-kind').onchange=filter;
+}
+
 async function downloadSample(){
   const entry=active;if(!entry)return;const bundle=await getBundle(entry);
   if(bundle.length===1)download(entry.name,await bundle[0].arrayBuffer(),'application/octet-stream');
@@ -305,9 +399,9 @@ async function bundleManifest(files,primary){
 async function exportRecord(report=false){
   const target=adapter,entry=active;if(!target||!entry?.file||loading||busy)return toast('请等待当前素材准备完成。');
   // Freeze every field before the first await; a subsequent selection cannot change the export.
-  const record={kind:'motionscope-config',schemaVersion:2,createdAt:new Date().toISOString(),file:{name:entry.file.name,size:entry.file.size},format:target.meta.format,settings:{...state,playing:false},grid:entry.grid?{...entry.grid}:null,adapterSettings:structuredClone(target.getSettings?.()||{}),review:structuredClone(getReview(entry)),replacements:Object.fromEntries(Object.entries(replaceValues).map(([k,v])=>[k,v.type==='image'?{type:'image',requiresReselect:true}:{...v}])),...(report?{metadata:structuredClone(target.meta),diagnostics:structuredClone(target.getDiagnostics?.()||null),warnings:[...(target.warnings||[])],environment:{userAgent:navigator.userAgent,devicePixelRatio:devicePixelRatio},sampleSource:entry.demo?entry.source:'本地文件',note:'报告只记录浏览器预览状态，不代表 App 真机验收通过。'}:{})};
+  const record={kind:'motionscope-config',schemaVersion:2,createdAt:new Date().toISOString(),file:{name:entry.file.name,size:entry.file.size},format:target.meta.format,settings:{...state,playing:false},grid:entry.grid?{...entry.grid}:null,adapterSettings:structuredClone(target.getSettings?.()||{}),review:structuredClone(getReview(entry)),dynamic:portableDynamic(getCase(entry),dynamicSlots(target.resources)),replacements:legacyReplacements(getCase(entry)),...(report?{metadata:structuredClone(target.meta),diagnostics:structuredClone(target.getDiagnostics?.()||null),warnings:[...(target.warnings||[])],environment:{userAgent:navigator.userAgent,devicePixelRatio:devicePixelRatio},sampleSource:entry.demo?entry.source:'本地文件',note:'报告只记录浏览器预览状态，不代表 App 真机验收通过。'}:{})};
   const name=entry.name,bundle=[...entry.bundle],file=entry.file;
-  try{record.file.sha256=await hashFile(file);record.bundle=await bundleManifest(bundle,file);download(`${stem(name)}.${report?'report':'motion'}.json`,record);toast('已导出配置及素材包哈希；图片和原素材不会打包。');}catch(e){toast(`导出失败：${e.message}`);}
+  try{record.file.sha256=await hashFile(file);record.bundle=await bundleManifest(bundle,file);download(`${stem(name)}.${report?'report':'motion'}.json`,record);toast('已导出配置、素材包及动态图片哈希；待应用草稿与图片原件不会打包。');}catch(e){toast(`导出失败：${e.message}`);}
 }
 async function restoreConfig(record){
   const target=adapter,entry=active;
@@ -330,11 +424,16 @@ async function restoreConfig(record){
   // Geometry/animation selection determines duration: normalize only after both.
   const settings=normalizeSettings(record.settings||{},target.meta.duration);Object.assign(state,settings);
   if(record.review!==undefined)entry.review=normalizeReview(record.review);
-  for(const [id,v] of Object.entries(record.replacements||{})){
-    stillCurrent();if(v?.type==='text'&&target.resources.some(r=>r.id===id&&['text','imageText'].includes(r.type)))await replaceResource({id},String(v.value),'text');
+  const slots=dynamicSlots(target.resources),restored=normalizePortable(record.dynamic,slots,record.replacements);
+  // Only generated synthetic fixtures can be regenerated by exact hash. Private images need the original file.
+  for(const [key,item] of restored.pending){if(item.image?.preset&&item.image.sha256){try{const img=await restorePresetImage(item.image);restored.applied.set(key,{...item,...img});restored.pending.delete(key);}catch{}}}
+  stillCurrent();
+  if(target.replaceBatch){
+    busy=true;try{await target.replaceBatch(await prepareDynamic(restored.applied,slots));}finally{busy=false;}
   }
+  entry.dynamicCase=restored;entry.dynamicFormat=target.meta.format;
   stillCurrent();applyBackground(state.background);$('#bg-color').value=state.color;$('#stage').style.setProperty('--custom-bg',state.color);$('#zoom').value=state.zoom;$('#speed').value=state.speed;target.setSpeed?.(state.speed);$('#bounds').setAttribute('aria-pressed',state.border);$('#artboard').classList.toggle('bordered',state.border);$('#loop').classList.toggle('on',state.loop);$('#loop').setAttribute('aria-pressed',state.loop);
-  syncRange();$('#stage-size').textContent=`${target.meta.width} × ${target.meta.height}`;await seek(settings.time);stillCurrent();fit();renderInspector();renderMarks();renderLibrary();toast(record.schemaVersion===1?'旧版配置已恢复，仅验证主文件哈希；建议重新导出。':'配置已恢复；替换图片与场景截图需重新选择。');
+  syncRange();$('#stage-size').textContent=`${target.meta.width} × ${target.meta.height}`;await seek(settings.time);stillCurrent();fit();renderInspector();renderMarks();renderLibrary();toast(record.schemaVersion===1?'旧版配置已恢复，仅验证主文件哈希；建议重新导出。':'配置已恢复；待补图按 SHA-256 选择相同原图。');
 }
 async function captureFrame(limit){
   const target=adapter,entry=active;if(!target||!entry||loading)return null;
@@ -403,7 +502,7 @@ function guide(){showDialog('从素材到验收，只需四步',`<h3>01 · 导�
 
 for(const id of ['upload-main','add-files'])$('#'+id).onclick=()=>{attachTarget=null;$('#file-input').click();};$('#upload-folder').onclick=()=>{attachTarget=null;$('#folder-input').click();};$('#file-input').onchange=e=>importFiles(e.target.files);$('#file-input').addEventListener('cancel',()=>{attachTarget=null;});$('#folder-input').onchange=e=>importFiles(e.target.files);$('#search').oninput=renderLibrary;$('#file-list').onclick=e=>{const remove=e.target.closest('[data-remove]');if(remove)return removeEntry(remove.dataset.remove);const b=e.target.closest('[data-id]');if(b){setView('preview');load(entries.find(x=>x.id===b.dataset.id));}};
 document.querySelectorAll('[data-library]').forEach(b=>b.onclick=()=>{libraryMode=b.dataset.library;renderLibrary();});document.querySelectorAll('.mobile-views [data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));$('#theme-choice').onchange=e=>{theme=e.target.value;try{localStorage.setItem('motionscope.theme',theme);}catch{}applyTheme();};systemTheme.addEventListener?.('change',applyTheme);narrow.addEventListener?.('change',()=>{updateReference();requestAnimationFrame(fit);});
-$('#play').onclick=()=>{if(loading||busy||!adapter)return;if(state.time>=adapter.meta.duration-.05&&!state.playing)seek(state.rangeStart,false).then(()=>setPlaying(true));else setPlaying(!state.playing);};$('#first').onclick=()=>seek(0);$('#last').onclick=()=>{if(adapter)seek(adapter.frameTime?adapter.frameTime(adapter.meta.frames-1):(adapter.meta.frames-1)/adapter.meta.fps);};$('#previous').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#timeline').oninput=e=>seek(+e.target.value/1000*adapter.meta.duration);$('#speed').onchange=e=>{state.speed=+e.target.value;adapter?.setSpeed?.(state.speed);};$('#loop').onclick=()=>{state.loop=!state.loop;$('#loop').classList.toggle('on',state.loop);$('#loop').setAttribute('aria-pressed',state.loop);};$('#reset').onclick=()=>active&&load(active);$('#screenshot').onclick=screenshot;$('#pin-frame').onclick=pinFrame;$('#pin-bar').onclick=pinFrame;$('#compare-frame').onclick=compareFrame;$('#compare-bar').onclick=compareFrame;$('#clear-reference').onclick=clearReference;$('#mark-frame').onclick=openMark;$('#frame-jump').onchange=e=>{if(!adapter)return;const i=+e.target.value;if(!Number.isInteger(i)||i<0||i>=adapter.meta.frames){toast('帧索引超出范围。');e.target.value=String(currentFrame());return;}seek(adapter.frameTime?adapter.frameTime(i):i/adapter.meta.fps);};$('#frame-jump').onkeydown=e=>{if(e.key==='Enter')e.target.blur();};$('#fullscreen').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else $('#preview').requestFullscreen().catch(e=>toast(e.message));};
+$('#play').onclick=()=>{if(loading||busy||!adapter)return;if(state.time>=adapter.meta.duration-.05&&!state.playing)seek(state.rangeStart,false).then(()=>setPlaying(true));else setPlaying(!state.playing);};$('#first').onclick=()=>seek(0);$('#last').onclick=()=>{if(adapter)seek(adapter.frameTime?adapter.frameTime(adapter.meta.frames-1):(adapter.meta.frames-1)/adapter.meta.fps);};$('#previous').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#timeline').oninput=e=>seek(+e.target.value/1000*adapter.meta.duration);$('#speed').onchange=e=>{state.speed=+e.target.value;adapter?.setSpeed?.(state.speed);};$('#loop').onclick=()=>{state.loop=!state.loop;$('#loop').classList.toggle('on',state.loop);$('#loop').setAttribute('aria-pressed',state.loop);};$('#reset').onclick=()=>{if(!active||busy||loading)return;const dc=getCase();if(dc.applied.size||dc.draft.size||dc.pending.size){dc.applied.clear();dc.draft.clear();dc.pending.clear();}load(active);};$('#screenshot').onclick=screenshot;$('#pin-frame').onclick=pinFrame;$('#pin-bar').onclick=pinFrame;$('#compare-frame').onclick=compareFrame;$('#compare-bar').onclick=compareFrame;$('#clear-reference').onclick=clearReference;$('#mark-frame').onclick=openMark;$('#frame-jump').onchange=e=>{if(!adapter)return;const i=+e.target.value;if(!Number.isInteger(i)||i<0||i>=adapter.meta.frames){toast('帧索引超出范围。');e.target.value=String(currentFrame());return;}seek(adapter.frameTime?adapter.frameTime(i):i/adapter.meta.fps);};$('#frame-jump').onkeydown=e=>{if(e.key==='Enter')e.target.blur();};$('#fullscreen').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else $('#preview').requestFullscreen().catch(e=>toast(e.message));};
 document.querySelectorAll('.swatch').forEach(b=>b.onclick=()=>applyBackground(b.dataset.bg));$('#bg-color').oninput=e=>{state.color=e.target.value;$('#stage').style.setProperty('--custom-bg',state.color);applyBackground('custom');};let sceneURL;$('#scene-preset').onchange=e=>applyBackground(e.target.value||'checker');$('#scene-bg').onclick=()=>$('#scene-input').click();$('#scene-input').onchange=e=>{const file=e.target.files[0];if(!file)return;if(sceneURL)URL.revokeObjectURL(sceneURL);sceneURL=URL.createObjectURL(file);$('#stage').style.setProperty('--scene-image',`url("${sceneURL}")`);applyBackground('scene');};$('#zoom').onchange=e=>{state.zoom=e.target.value;fit();};$('#bounds').onclick=()=>{state.border=!state.border;$('#bounds').setAttribute('aria-pressed',state.border);$('#artboard').classList.toggle('bordered',state.border);};
 function revealRange(){const el=$('#range-settings');el.hidden=false;el.style.display='flex';$('#range-toggle').setAttribute('aria-expanded','true');}
 function setRangePoint(which){if(!adapter)return;revealRange();const duration=adapter.meta.duration;const t=state.time;if(which==='a'){if(t>=+( $('#range-b').value))$('#range-b').value=String(duration);$('#range-a').value=String(t);}else {if(t<=+$('#range-a').value)return toast('终点必须大于起点。');$('#range-b').value=String(Math.min(duration,t));}}
