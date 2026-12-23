@@ -21,11 +21,11 @@ export function normalizeReview(input={}){
   const comparisons=[];
   function frameInfo(v){
     if(!v||!Number.isFinite(v.time)||v.time<0||v.time>86400||!Number.isInteger(v.frame)||v.frame<0||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<1||v.height<1||v.width>8192||v.height>8192)return null;
-    return {name:safeText(v.name,240),format:safeText(v.format,30),time:v.time,frame:v.frame,width:v.width,height:v.height,contextLabel:safeText(v.contextLabel,200)};
+    return {name:safeText(v.name,240),format:safeText(v.format,30),time:v.time,frame:v.frame,width:v.width,height:v.height,contextLabel:safeText(v.contextLabel,200),...(v.framing&&validFraming(v.framing)?{framing:{x:v.framing.x,y:v.framing.y,extent:v.framing.extent}}:{})};
   }
   for(const c of Array.isArray(src.comparisons)?src.comparisons.slice(0,20):[]){
     const baseline=frameInfo(c?.baseline),current=frameInfo(c?.current);
-    if(baseline&&current)comparisons.push({baseline,current,percent:Number.isFinite(c.percent)&&c.percent>=0&&c.percent<=100?c.percent:null,threshold:8});
+    if(baseline&&current){const reason=comparisonReason(baseline,current);comparisons.push({baseline,current,percent:!reason&&Number.isFinite(c.percent)&&c.percent>=0&&c.percent<=100?c.percent:null,threshold:8,...(reason?{reason}:{})});}
   }
   return {checks,budget,marks,comparisons};
 }
@@ -71,7 +71,36 @@ export function reviewMarkdown(name,meta,bundleBytes,review){
   for(const m of [...review.marks].sort((a,b)=>a.time-b.time))lines.push(`- ${m.time.toFixed(3)}s / F${m.frame} · ${SEVERITY[m.severity]} · ${m.resolved?'已解决':'未解决'} · ${mdText(m.contextLabel)} · ${mdText(m.note)}${m.conditions?'（'+mdText(m.conditions)+'）':''}`);
   lines.push('','## 帧对比');
   if(!review.comparisons.length)lines.push('- 暂无');
-  for(const c of review.comparisons)lines.push(`- ${mdText(c.baseline.name)} F${c.baseline.frame} (${c.baseline.time.toFixed(3)}s) → ${mdText(c.current.name)} F${c.current.frame} (${c.current.time.toFixed(3)}s)：${c.percent===null?'尺寸不同，仅视觉对比':c.percent.toFixed(2)+'% 像素差异（阈值 8/255）'}`);
+  for(const c of review.comparisons)lines.push(`- ${mdText(c.baseline.name)} F${c.baseline.frame} (${c.baseline.time.toFixed(3)}s) → ${mdText(c.current.name)} F${c.current.frame} (${c.current.time.toFixed(3)}s)：${c.percent===null?(c.reason==='framing'?'镜头投影不同，仅视觉对比':'尺寸不同或无法等比比较，仅视觉对比'):c.percent.toFixed(2)+'% 像素差异（阈值 8/255）'}`);
   lines.push('','浏览器检查记录，不代表 Android / iOS 真机验收通过；视频定位为近似值。请配合同版本素材和 JSON 检查报告交接。');
   return lines.join('\n');
+}
+
+// A pass/fail result is evidence for a particular revision, never a permanent property.
+const INVALIDATION={
+  dynamic:['alpha','loop','dynamic','scene','device'],
+  binding:['dynamic','device'],
+  geometry:['spec','alpha','loop','dynamic','scene','device'],
+  settings:['alpha','loop','dynamic','scene','device'],
+  scene:['alpha','scene','device'],
+  budget:['spec','device'],
+};
+export function invalidateReview(review,reason){
+  if(!review)return 0;
+  const fields=INVALIDATION[reason]||INVALIDATION.geometry;let changed=0;
+  for(const id of fields)if(review.checks[id]!=='pending'){review.checks[id]='pending';changed++;}
+  return changed;
+}
+export function hasReviewEdits(review){
+  return !!review&&(review.marks.length>0||review.comparisons.length>0||Object.values(review.checks).some(v=>v!=='pending')||Object.keys(review.budget).length>0);
+}
+
+function validFraming(f){return f&&[f.x,f.y,f.extent].every(Number.isFinite)&&f.extent>0;}
+export function comparisonReason(a,b){
+  if(a.width!==b.width||a.height!==b.height)return 'size';
+  if(a.format==='Spine'||b.format==='Spine'){
+    if(a.format!==b.format||!validFraming(a.framing)||!validFraming(b.framing))return 'framing';
+    if(['x','y','extent'].some(k=>Math.abs(a.framing[k]-b.framing[k])>1e-6*Math.max(1,Math.abs(a.framing[k]),Math.abs(b.framing[k]))))return 'framing';
+  }
+  return null;
 }

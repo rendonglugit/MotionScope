@@ -1,0 +1,64 @@
+<!doctype html><meta charset="utf-8"><title>Spine inspection framing regression</title>
+<style>body{font:14px system-ui;margin:24px}#stage{width:360px;height:360px;background:#eee}canvas{width:100%;height:100%}pre{white-space:pre-wrap}</style>
+<h1>Spine inspection framing regression</h1>
+<p>Uses the real 4.2 WebGL adapter. The synthetic animation travels thousands of world units beyond the original preview camera.</p>
+<div id="stage"></div><pre id="result" role="status">Running...</pre>
+<script type="module">
+import {spineAdapter} from '../src/adapters/spine.js';
+const $=id=>document.getElementById(id),urls=[];
+async function fixture(){
+  const names=['scope-mascot.json','scope-mascot.atlas','scope-mascot.png'];
+  const blobs=await Promise.all(names.map(async name=>await(await fetch('/samples/'+name)).blob()));
+  const original=JSON.parse(await blobs[0].text());
+  original.animations.travel={bones:{body:{translate:[{x:1000,y:0},{time:.5,x:3000,y:0},{time:1,x:1000,y:0}]}}};
+  return [new File([JSON.stringify(original)],names[0],{type:'application/json'}),...names.slice(1).map((name,i)=>new File([blobs[i+1]],name,{type:blobs[i+1].type}))];
+}
+function visible(canvas){
+  const copy=document.createElement('canvas');copy.width=canvas.width;copy.height=canvas.height;
+  const ctx=copy.getContext('2d');ctx.drawImage(canvas,0,0);
+  const pixels=ctx.getImageData(0,0,copy.width,copy.height).data;
+  let count=0,left=copy.width,right=-1,top=copy.height,bottom=-1;
+  for(let i=3;i<pixels.length;i+=4)if(pixels[i]>0){const n=(i-3)/4,x=n%copy.width,y=Math.floor(n/copy.width);count++;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);}
+  return {count,left,right,top,bottom};
+}
+function assert(ok,message){if(!ok)throw new Error(message);}
+let adapter;
+try{
+  const files=await fixture();
+  adapter=await spineAdapter(files[0],files,$('stage'),urls);
+  const original=adapter.getSettings();
+  adapter.setAction('travel');
+  const camera=JSON.stringify(adapter.meta.framing),frames=[];
+  for(const t of [0,.25,.5,.75,1]){
+    await adapter.seek(t);const bounds=visible(adapter.snapshot().canvas);frames.push(bounds);
+    assert(bounds.count>100,'travel pose is transparent at '+t);
+    assert(bounds.left>0&&bounds.top>0&&bounds.right<719&&bounds.bottom<719,'travel pose is cropped at '+t);
+    assert(JSON.stringify(adapter.meta.framing)===camera,'camera moved within the action');
+  }
+  adapter.setSkin('tiny');
+  assert(JSON.stringify(adapter.meta.framing)!==camera,'skin change did not update framing');
+  assert(visible(adapter.snapshot().canvas).count>100,'tiny skin is transparent');
+  const beforeReplacement=adapter.meta.framing,tinySlot=adapter.resources.find(r=>JSON.parse(r.id)[0]==='tiny');
+  const avatar=document.createElement('canvas');avatar.width=80;avatar.height=240;const actx=avatar.getContext('2d');actx.fillStyle='#00ff00';actx.fillRect(0,0,80,240);
+  await adapter.replaceBatch([{id:tinySlot.id,type:'image',value:avatar.toDataURL('image/png')}]);
+  assert(adapter.meta.framing!==beforeReplacement,'replacement did not update framing');
+  assert(visible(adapter.snapshot().canvas).count>100,'replacement is transparent');
+  await adapter.replaceBatch([]);
+  assert(JSON.stringify(adapter.meta.framing)===JSON.stringify(beforeReplacement),'reset did not restore original framing');
+  adapter.setSkins(['default']);
+  assert(visible(adapter.snapshot().canvas).count>100,'combined skin is transparent');
+  adapter.restoreSettings(original);
+  assert(JSON.stringify(adapter.getSettings())===JSON.stringify(original),'settings cannot be restored');
+  assert(visible(adapter.snapshot().canvas).count>100,'restored action is transparent');
+  assert(adapter.meta.width===256&&adapter.meta.captureWidth===720&&adapter.displaySize().width===720,'source and capture dimensions were conflated');
+  const oversized=new Uint8Array(24);
+  oversized.set([137,80,78,71,13,10,26,10]);oversized.set([0,0,0,13,73,72,68,82],8);
+  new DataView(oversized.buffer).setUint32(16,9000);new DataView(oversized.buffer).setUint32(20,9000);
+  let rejected=false;const oversizedFile=new File([oversized],files[2].name,{type:'image/png'}),badFiles=[files[0],files[1],oversizedFile];
+  try{const unexpected=await spineAdapter(badFiles[0],badFiles,document.createElement('div'),urls);unexpected.destroy();}
+  catch(e){rejected=/16MP/.test(e.message);}
+  assert(rejected,'Oversized texture was not rejected before decoding');
+  $('result').textContent=JSON.stringify({ok:true,frames,framing:JSON.parse(camera),source:[adapter.meta.width,adapter.meta.height],capture:adapter.displaySize(),restored:adapter.getSettings(),oversizedTextureRejected:rejected},null,2);
+}catch(error){$('result').textContent=JSON.stringify({ok:false,error:String(error),stack:error.stack});}
+window.addEventListener('beforeunload',()=>{adapter?.destroy();urls.forEach(u=>URL.revokeObjectURL(u));});
+</script>

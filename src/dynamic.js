@@ -1,5 +1,6 @@
 // Typed slot identities and portable, privacy-preserving dynamic test cases.
 import {assert,pixelBudget,imageFrom} from './core.js';
+import {assertRasterBlob,MAX_TEXTURE_PIXELS} from './raster-budget.js';
 export const TEXT_BINDINGS=[['','未绑定'],['sender.name','发送者昵称'],['receiver.name','接收者昵称'],['room.title','房间名称'],['combo.count','连击数'],['custom.text','自定义文字']];
 export const IMAGE_BINDINGS=[['','未绑定'],['sender.avatar','发送者头像'],['receiver.avatar','接收者头像'],['room.cover','房间封面'],['custom.image','自定义图片']];
 export const PRESETS=[
@@ -61,7 +62,7 @@ export function normalizePortable(input,slots,legacy={}){
   if(known(input?.preset,PRESETS))state.preset=input.preset;
   const seen=new Set();for(const r of rows){
     if(!r||!['image','text'].includes(r.type))continue;
-    const key=slotKey(r.id,r.type),slot=byKey.get(key);if(!slot)continue;assert(!seen.has(key),'动态验收配置包含重复槽位。');seen.add(key);
+    const key=slotKey(r.id,r.type),slot=byKey.get(key);if(!slot){assert(!input||r.status==='default','动态验收配置包含当前素材无法识别的替换槽位。');continue;}assert(!seen.has(key),'动态验收配置包含重复槽位。');seen.add(key);
     const binding=normalizedBinding(r.binding||{name:slot.binding},slot.type);state.bindings.set(key,binding);
     const options=normalizeOptions(r.options,r.type);
     if(r.status==='default')continue;
@@ -92,6 +93,7 @@ export function hashBytes(buffer){return crypto.subtle.digest('SHA-256',buffer).
 export function readDataURL(blob){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(new Error('图片读取失败。'));r.readAsDataURL(blob);});}
 export async function imageInput(file,expected=null){
   assert(file.size<=10*1024*1024,'替换图片最大 10 MB。');assert(['image/png','image/jpeg','image/webp'].includes(file.type),'请选择 PNG / JPEG / WebP 图片。');
+  await assertRasterBlob(file);
   const buffer=await file.arrayBuffer(),sha256=await hashBytes(buffer);
   if(expected?.sha256)assert(sha256===expected.sha256,'图片 SHA-256 与保存的验收案例不一致。若要换新图片，请先重置该槽。');
   const value=await readDataURL(file),img=await imageFrom(value);pixelBudget(img.naturalWidth,img.naturalHeight);
@@ -159,10 +161,33 @@ export function rasterText(item,slot){
   return c.toDataURL('image/png');
 }
 export async function prepareDynamic(applied,slots){
-  const byKey=new Map(slots.map(s=>[s.key,s])),out=[];let size=0;assert(applied.size<=512,'单个素材最多同时应用 512 个动态槽位。');
+  const byKey=new Map(slots.map(s=>[s.key,s])),out=[];let size=0,pixels=0;assert(applied.size<=512,'单个素材最多同时应用 512 个动态槽位。');
   for(const [key,item] of applied){const slot=byKey.get(key);if(!slot)continue;
-    if(item.type==='image'){size+=item.image?.size||0;assert(size<=40*1024*1024,'单个素材动态图片总大小上限 40 MB。');out.push({...item,value:await prepareImage(item,slot),slot});}
+    if(item.type==='image'){size+=item.image?.size||0;assert(size<=40*1024*1024,'单个素材动态图片总大小上限 40 MB。');const options=normalizeOptions(item.options,'image'),fit=effectiveFit(slot,options),adapted=fit!=='native'||options.circle;pixels+=(adapted?(slot.width||item.image?.width||0):(item.image?.width||0))*(adapted?(slot.height||item.image?.height||0):(item.image?.height||0));assert(pixels<=MAX_TEXTURE_PIXELS,'单个素材动态图片解码总像素超过 32MP 预算。');out.push({...item,value:await prepareImage(item,slot),slot});}
     else out.push({...prepareText(item,slot),slot});
   }
   return out;
+}
+
+export function hasDynamicEdits(c){return !!c&&[c.applied,c.draft,c.pending,c.bindings].some(m=>m.size>0);}
+export function appliedChanged(a,b){
+  if(a.size!==b.size)return true;
+  for(const [key,x] of a){const y=b.get(key);if(!y||x.type!==y.type||x.value!==y.value||JSON.stringify(normalizeOptions(x.options,x.type))!==JSON.stringify(normalizeOptions(y.options,y.type)))return true;}
+  return false;
+}
+export const MAX_DYNAMIC_SESSION_BYTES=80*1024*1024;
+export const MAX_DYNAMIC_CASE_BYTES=40*1024*1024;
+// Bound retained source bytes before adding drafts, including across tabs/assets.
+export function ensureDynamicBudget(cases){
+  const all=new Set();let total=0;
+  for(const c of cases){
+    if(!c)continue;
+    const local=new Set();let size=0;
+    for(const map of [c.applied,c.draft])for(const item of map.values())if(item.type==='image'&&item.value&&!local.has(item.value)){
+      local.add(item.value);const n=item.image?.size||Math.ceil(item.value.length*3/4);size+=n;
+      if(!all.has(item.value)){all.add(item.value);total+=n;}
+    }
+    assert(size<=MAX_DYNAMIC_CASE_BYTES,'单份素材的已应用和待应用图片总大小超过 40 MB。');
+  }
+  assert(total<=MAX_DYNAMIC_SESSION_BYTES,'本次会话所有素材的动态图片总大小超过 80 MB，请先移除或重置不用的图片。');
 }

@@ -1,5 +1,6 @@
 import {assert,canvasIn,findLocal,imageFrom,resourceURL,validateLottie,validateMeta,pixelBudget} from '../core.js';
 import {slotKey} from '../dynamic.js';
+import {assertRasterBlob,assertRasterDataURL,MAX_TEXTURE_PIXELS} from '../raster-budget.js';
 const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
 const asHex=rgb=>Array.isArray(rgb)?'#'+rgb.slice(0,3).map(n=>Math.max(0,Math.min(255,Math.round(n*255))).toString(16).padStart(2,'0')).join(''):'';
 const same=(a,b)=>a&&b&&a.value===b.value&&JSON.stringify(a.options)===JSON.stringify(b.options);
@@ -7,13 +8,14 @@ const same=(a,b)=>a&&b&&a.value===b.value&&JSON.stringify(a.options)===JSON.stri
 export async function lottieAdapter(file,files,host,urls){
   const {default:lottie}=await import('lottie-web/build/player/lottie_light');
   const original=JSON.parse(await file.text());validateLottie(original);
+  let texturePixels=0;const account=size=>{texturePixels+=size.width*size.height;assert(texturePixels<=MAX_TEXTURE_PIXELS,'Lottie 图片资源总像素超过 32MP 预算。');};
   for(const asset of original.assets||[]){
     if(!asset.p)continue;
     assert(typeof asset.p==='string'&&(asset.u===undefined||typeof asset.u==='string'),'Lottie 图片路径无效。');
-    if(/^data:image\/(png|jpeg|webp|gif);base64,/i.test(asset.p))continue;
+    if(/^data:image\/(png|jpeg|webp|gif);base64,/i.test(asset.p)){account(assertRasterDataURL(asset.p));continue;}
     const local=findLocal(files,(asset.u||'')+asset.p,file.localPath||file.name);
     assert(local,`缺少图片 ${asset.u||''}${asset.p}。请同时导入图片或 ZIP。外部链接不会自动请求。`);
-    asset.p=resourceURL(local,urls);asset.u='';asset.e=1;
+    account(await assertRasterBlob(local));asset.p=resourceURL(local,urls);asset.u='';asset.e=1;
   }
   const warnings=[];
   for(const font of original.fonts?.list||[]){if(font.fPath)warnings.push(`字体 ${font.fFamily} 使用系统字体替代，请在本机安装原字体。`);font.fPath='';font.fOrigin='n';}

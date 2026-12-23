@@ -64,7 +64,7 @@ export async function videoAdapter(file,files,host,urls,format='auto',overrides=
       // Keep the video in WebKit's compositor; display:none can stop decoding.
       player.video.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0.01;pointer-events:none';
       player.video.setAttribute('aria-hidden','true');
-      await waitUntil(()=>player?.gl&&player.video?.readyState>=2,'VAP 加载失败：请检查 MP4 编码和配套 JSON。',signal);
+      await waitUntil(()=>{if(player?.initializationError)throw player.initializationError;return player?.gl&&player.video?.readyState>=2;},'VAP 加载失败：请检查 MP4 编码和配套 JSON。',signal);
       video=player.video;assert(video.videoWidth===info.videoW&&video.videoHeight===info.videoH,'VAP 配置尺寸与实际视频不匹配。');video.pause();player.cancelRequestAnimation();
       driver=createVideoFrameDriver({video,render:createVapDraw(player),fps:info.fps,onError:error=>{renderError=error;video?.pause();}});
       draw=()=>driver.draw();

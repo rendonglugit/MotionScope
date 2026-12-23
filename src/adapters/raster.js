@@ -1,4 +1,5 @@
 import {assert,canvasIn,frameAt,frameTime,imageFrom,parsePNG,parseWebP,pixelBudget,resourceURL,validateGrid} from '../core.js';
+import {assertRasterBlob} from '../raster-budget.js';
 
 function timedResult(format,canvas,delays,draw,warnings=[],extra={}) {
   let current=-1;
@@ -41,7 +42,7 @@ export async function webpAdapter(file,files,host,urls) {
   clear();draw(0);return timedResult('WebP',c,info.frames.map(f=>f.delay),draw,['解析 ANMF 帧并按 blend / disposal 合成；平均 FPS 不代表恒定帧率。']);
 }
 export async function spriteAdapter(file,files,host,urls=[]) {
-  const img=await imageFrom(resourceURL(file,urls));pixelBudget(img.naturalWidth,img.naturalHeight);
+  await assertRasterBlob(file);const img=await imageFrom(resourceURL(file,urls));pixelBudget(img.naturalWidth,img.naturalHeight);
   const c=canvasIn(host,img.naturalWidth,img.naturalHeight),ctx=c.getContext('2d');let config={columns:1,rows:1,count:1,fps:24},mode='frame',time=0,lastKey='';
   const meta={format:'Spritesheet',width:c.width,height:c.height,frames:1,fps:24,duration:1/24,frameSource:'用户配置',runtime:'Canvas 2D · 网格切分'};
   function draw(force=false){const w=img.naturalWidth/config.columns,h=img.naturalHeight/config.rows,full=mode!=='frame',i=Math.max(0,Math.min(config.count-1,Math.floor(time*config.fps)));const key=`${mode}:${config.columns}:${config.rows}:${mode==='original'?0:i}`;if(!force&&key===lastKey)return;lastKey=key;const width=full?img.naturalWidth:w,height=full?img.naturalHeight:h;if(c.width!==width)c.width=width;if(c.height!==height)c.height=height;ctx.clearRect(0,0,c.width,c.height);if(full){ctx.drawImage(img,0,0);if(mode==='grid'){ctx.strokeStyle='#8871ed';ctx.lineWidth=1;for(let x=0;x<=config.columns;x++){ctx.beginPath();ctx.moveTo(x*w,0);ctx.lineTo(x*w,c.height);ctx.stroke();}for(let y=0;y<=config.rows;y++){ctx.beginPath();ctx.moveTo(0,y*h);ctx.lineTo(c.width,y*h);ctx.stroke();}ctx.fillStyle='#8065dc44';ctx.fillRect((i%config.columns)*w,Math.floor(i/config.columns)*h,w,h);}}else ctx.drawImage(img,(i%config.columns)*w,Math.floor(i/config.columns)*h,w,h,0,0,w,h);}

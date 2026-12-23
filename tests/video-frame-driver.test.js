@@ -65,8 +65,8 @@ test('disposed queue drops pending seeks',async()=>{
 });
 test('fusion uniform buffer clears overlays and selects by decoded media time',()=>{
   const uploaded=[];let draws=0;
-  const gl={TEXTURE0:0,TEXTURE_2D:1,RGB:2,UNSIGNED_BYTE:3,COLOR_BUFFER_BIT:4,TRIANGLE_STRIP:5,getUniformLocation:()=>7,uniform1fv:(_l,a)=>uploaded.push([...a]),activeTexture(){},bindTexture(){},clear(){},texImage2D(){},drawArrays(){draws++;}};
+  const gl={TEXTURE0:0,TEXTURE_2D:1,RGB:2,UNSIGNED_BYTE:3,COLOR_BUFFER_BIT:4,TRIANGLE_STRIP:5,getUniformLocation:()=>7,uniform4fv:(_l,a)=>uploaded.push([...a]),activeTexture(){},bindTexture(){},clear(){},texImage2D(){},drawArrays(){draws++;}};
   const parser={srcData:{one:{},two:{}},textureMap:{a:1,b:2},config:{info:{f:4,videoW:100,videoH:100,rgbFrame:[0,0,50,50]},frame:[{i:0,obj:[{srcId:'a',frame:[0,0,10,10],mFrame:[50,50,10,10]},{srcId:'b',frame:[10,10,10,10],mFrame:[60,60,10,10]}]},{i:1,obj:[{srcId:'a',frame:[0,0,10,10],mFrame:[50,50,10,10]}]}]}};
   const draw=createVapDraw({gl,vapFrameParser:parser,program:{},video:{},options:{fps:25},videoTexture:{}});
-  draw(0);draw(.04);draw(.08);assert.equal(draws,3);assert.equal(uploaded[0][9],2);assert.ok(uploaded[1].slice(9).every(n=>n===0));assert.ok(uploaded[2].every(n=>n===0));
+  draw(0);draw(.04);draw(.08);assert.equal(draws,3);assert.equal(uploaded[0][20],2);assert.ok(uploaded[1].slice(12).every(n=>n===0));assert.ok(uploaded[2].every(n=>n===0));
 });
