@@ -2,7 +2,7 @@ import './style.css';
 import './workbench.css';
 import {createLatestTask} from './adapters/video-frame-driver.js';
 import {createIcons,Activity,Upload,Plus,Search,Play,Pause,SkipBack,SkipForward,Repeat,RotateCcw,Maximize,Scan,Download,ShieldCheck,Info,ChevronLeft,ChevronRight,FileJson,Image,Code,FolderOpen,X,Copy,BookOpen,Check,Layers,MousePointer2,Camera,ArrowUpRight,Pin,GitCompareArrows,Flag,Trash2} from 'lucide';
-import {basename,bytes,classify,computeContainerMediaTransform,computeSceneLayout,download,escapeHTML as esc,expandFiles,ext,frameAt,frameTime,resourceURL,stem,normalizeSettings,validateMeta,pathOf,manifestPath,reconcileTimeline,assert,imageFrom,pixelBudget} from './core.js';
+import {basename,bytes,classify,computeContainerMediaTransform,computeStageLayout,download,escapeHTML as esc,expandFiles,ext,frameAt,frameTime,resourceURL,stem,normalizeSettings,validateMeta,pathOf,manifestPath,reconcileTimeline,assert,imageFrom,pixelBudget} from './core.js';
 import {assertRasterBlob} from './raster-budget.js';
 import {planImports,ensureSessionBudget} from './import-planner.js';
 import {demoData} from './demo.js';
@@ -34,7 +34,8 @@ const samples=[
 ].map((s,i)=>({...s,id:`demo-${i}`,demo:true}));
 let entries=[...samples],active=null,adapter=null,urls=[],tab='overview',loading=false,loadId=0;
 let libraryMode='all',reference=null,view='preview';
-let state={time:0,playing:false,speed:1,loop:true,background:'checker',color:'#eae6f3',zoom:'fit',border:false,rangeStart:0,rangeEnd:null,sceneBase:'auto',sceneScale:'auto',sceneX:0,sceneY:0,containerWidth:null,containerHeight:null,containerFit:'contain'};
+let state={time:0,playing:false,speed:1,loop:true,background:'checker',color:'#eae6f3',zoom:'fit',border:false,rangeStart:0,rangeEnd:null,canvasWidth:null,canvasHeight:null,containerX:null,containerY:null,containerWidth:null,containerHeight:null,containerFit:'contain'};
+let autoCanvas=false;
 const isSceneMode=(bg=state.background)=>['room','live','scene'].includes(bg);
 const seekTasks=createLatestTask();
 let seekVersion=0;
@@ -43,7 +44,7 @@ document.querySelector('#app').innerHTML=`
 <header><div class="brand"><div class="brand-mark">${icon('activity')}</div><span>Motion<span>Scope</span></span><small>BETA</small></div><nav aria-label="主导航"><button class="active" id="nav-workbench">预览工作台</button><button id="nav-capabilities">格式支持</button><button id="nav-guide">使用指南</button></nav><div class="header-actions"><label class="theme-control"><span>主题</span><select id="theme-choice" aria-label="界面主题"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label><div class="privacy">${icon('shield-check')}文件仅在本地处理</div><button id="export-top" class="quiet">${icon('download')}<span>导出检查报告</span></button></div></header>
 <section class="workspace-title"><div><h1>动效验收工作台</h1><p>本地预览 · 逐帧检查 · 版本对比 · 验收交接</p></div><button class="primary" id="upload-main">${icon('upload')}导入素材 <kbd style="background:#ffffff20;border-color:#ffffff30;color:white">⌘ O</kbd></button></section>
 <div class="mobile-views" role="tablist" aria-label="工作区"><button role="tab" data-view="library" aria-selected="false">素材</button><button role="tab" data-view="preview" aria-selected="true">预览</button><button role="tab" data-view="inspect" aria-selected="false">检查</button></div><main class="shell"><aside class="panel sidebar"><div class="panel-heading"><span>素材库 <span id="file-count" class="count">10</span></span><button class="icon quiet" id="add-files" aria-label="添加素材">${icon('plus')}</button></div><div class="library-filter"><input class="search" id="search" type="search" placeholder="搜索文件或格式…" aria-label="搜索素材"/></div><div class="library-types" role="group" aria-label="素材来源"><button data-library="all" aria-pressed="true">全部</button><button data-library="local" aria-pressed="false">本地</button><button data-library="demo" aria-pressed="false">示例</button></div><div class="section-label" id="library-label">素材列表</div><div id="file-list" class="file-list"></div><div class="sidebar-bottom"><button id="upload-folder">${icon('folder-open')}导入文件夹 / 素材包</button><p>支持拖拽 · ZIP 自动解包</p></div></aside>
-<section class="center"><div class="panel preview" id="preview"><div class="preview-top"><div class="current-file">${icon('file-json')}<strong id="current-name">星光礼盒.json</strong><span class="badge" id="current-format">LOTTIE</span></div><div class="toolbar"><button class="icon quiet" id="pin-frame" title="固定当前帧为参考" aria-label="固定参考帧">${icon('pin')}</button><button class="icon quiet" id="compare-frame" title="与已固定参考帧对比" aria-label="帧对比">${icon('git-compare-arrows')}</button><button class="icon quiet" id="reset" title="重新加载，恢复素材" aria-label="恢复素材">${icon('rotate-ccw')}</button><button class="icon quiet" id="screenshot" title="导出当前帧 PNG" aria-label="导出当前帧">${icon('camera')}</button><button class="icon quiet" id="fullscreen" title="全屏预览" aria-label="全屏预览">${icon('maximize')}</button></div></div><div class="stage" id="stage" data-bg="checker"><div class="stage-head"><span id="stage-mode">透明背景</span><span id="stage-size" class="mono">512 × 512</span></div><div class="stage-center" id="stage-center"><div id="scene-frame" class="scene-frame"><div id="scene-mock" class="scene-mock" hidden aria-hidden="true"></div><div class="artboard" id="artboard"><div id="artboard-media" class="artboard-media"></div>${['nw','n','ne','e','se','s','sw','w'].map(d=>`<button type="button" class="resize-handle" data-resize="${d}" aria-label="调整容器尺寸 (${d})" title="拖拽调整容器尺寸 · 双击重置"></button>`).join('')}</div></div></div><div class="stage-foot"><span id="stage-caption">拖入文件，开始检查</span><span>本地预览 · 不上传素材</span></div><div class="loading" id="loading"><div class="spinner"></div><span id="loading-text">正在准备播放器…</span></div></div><div id="reference-bar" class="reference-bar" hidden><span id="reference-info"></span><button id="pin-bar">固定参考帧</button><button id="compare-bar">对比当前帧</button><button class="quiet" id="clear-reference" aria-label="清除参考帧">清除</button></div><div class="playback"><div class="timeline-labels"><span>时间线 <strong id="frame-label" class="mono" title="帧索引从 0 开始">FRAME 000 / 120</strong></span><span id="fps-label" class="mono">30 FPS</span><div class="timeline-actions"><label class="frame-jump">跳帧<input id="frame-jump" type="number" min="0" step="1" value="0" aria-label="输入目标帧（从零开始）"/></label><button id="mark-frame" class="quiet" title="标记当前时间点" aria-label="标记当前帧">${icon('flag')}标记</button></div></div><input id="timeline" class="timeline" type="range" min="0" max="1000" value="0" step="1" aria-label="动画时间线"/><div class="mark-track" id="mark-track" hidden aria-label="时间点标记"></div><div class="transport"><div class="transport-group"><button id="first" title="第一帧" aria-label="第一帧">${icon('skip-back')}</button><button id="previous" title="上一帧 ←" aria-label="上一帧">${icon('chevron-left')}</button><button id="play" class="play" title="播放 / 暂停 空格" aria-label="播放">${icon('play')}</button><button id="next" title="下一帧 →" aria-label="下一帧">${icon('chevron-right')}</button><button id="last" title="最后一帧" aria-label="最后一帧">${icon('skip-forward')}</button></div><span id="time-display" class="time mono">00:00.00 / 00:04.00</span><div class="transport-group"><select id="speed" aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option></select><button id="loop" class="on" title="循环播放" aria-label="循环播放" aria-pressed="true">${icon('repeat')}</button></div></div></div><div class="stage-settings"><span>背景</span><div class="swatches"><button class="swatch selected" data-bg="checker" title="透明棋盘" aria-label="透明棋盘背景"></button><button class="swatch" data-bg="white" title="白色" aria-label="白色背景"></button><button class="swatch" data-bg="dark" title="深色" aria-label="深色背景"></button><input id="bg-color" type="color" value="#eae6f3" aria-label="自定义背景色"/></div><select id="scene-preset" aria-label="场景模拟"><option value="">模拟场景</option><option value="room">语聊房</option><option value="live">直播间</option></select><button id="scene-bg" class="quiet" title="导入房间截图作为背景">${icon('image')}背景图</button><div class="divider"></div><span>缩放</span><select class="zoom" id="zoom" aria-label="预览缩放"><option value="fit">适应画布</option><option value="0.5">50%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select><select class="zoom" id="scene-scale" aria-label="场景内缩放" hidden><option value="auto">适应场景</option><option value="0.25">25%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100% 基准</option><option value="1.25">125%</option><option value="1.5">150%</option></select><select class="zoom" id="scene-base" aria-label="设计稿基准宽度" hidden><option value="auto">自动基准</option><option value="375">375px</option><option value="750">750px</option><option value="1080">1080px</option></select><button class="quiet" id="scene-reset-pos" title="将动画居中到场景" hidden>居中</button><button class="quiet" id="container-toggle" aria-expanded="false">容器</button><button class="quiet" id="bounds" aria-pressed="false">${icon('scan')}边界</button><button class="quiet" id="range-toggle" aria-expanded="false">A–B 区间</button><span id="range-chip" class="range-chip" hidden></span></div><div id="container-settings" class="stage-settings" hidden style="display:none;border-top:1px solid var(--line)"><label>容器预设 <select id="container-preset" class="form-input" style="width:auto;margin:0;padding:3px 6px;font-size:11px"><option value="match">匹配素材</option><option value="fill-scene">占满场景</option><option value="9:19.5">全面屏 9:19.5</option><option value="9:16">竖屏 9:16</option><option value="16:9">横屏 16:9</option><option value="1:1">1:1 方形</option></select></label><label>宽 <input id="container-w" type="number" min="1" max="8192" step="1" class="frame-input"/> px</label><label>高 <input id="container-h" type="number" min="1" max="8192" step="1" class="frame-input"/> px</label><label>填充 <select id="container-fit" class="form-input" style="width:auto;margin:0;padding:3px 6px;font-size:11px"><option value="contain">Contain 完整</option><option value="cover">Cover 裁剪</option><option value="fill">Fill 拉伸</option></select></label><button id="container-reset" class="quiet">重置</button></div><div id="range-settings" class="stage-settings" hidden style="display:none;border-top:1px solid var(--line)"><label>起点 <input id="range-a" type="number" min="0" value="0" step="0.01" class="frame-input"/> s</label><label>终点 <input id="range-b" type="number" min="0" value="4" step="0.01" class="frame-input"/> s</label><button id="set-range-a" title="将当前时间设为起点（I）">设 A</button><button id="set-range-b" title="将当前时间设为终点（O）">设 B</button><button id="apply-range">应用区间</button><button id="clear-range" class="quiet">清除</button></div></div><div class="note-bar"><span class="dot"></span><span id="status-note">本地解码，无需上传。选择左侧示例，探索不同格式。</span></div></section>
+<section class="center"><div class="panel preview" id="preview"><div class="preview-top"><div class="current-file">${icon('file-json')}<strong id="current-name">星光礼盒.json</strong><span class="badge" id="current-format">LOTTIE</span></div><div class="toolbar"><button class="icon quiet" id="pin-frame" title="固定当前帧为参考" aria-label="固定参考帧">${icon('pin')}</button><button class="icon quiet" id="compare-frame" title="与已固定参考帧对比" aria-label="帧对比">${icon('git-compare-arrows')}</button><button class="icon quiet" id="reset" title="重新加载，恢复素材" aria-label="恢复素材">${icon('rotate-ccw')}</button><button class="icon quiet" id="screenshot" title="导出当前帧 PNG" aria-label="导出当前帧">${icon('camera')}</button><button class="icon quiet" id="fullscreen" title="全屏预览" aria-label="全屏预览">${icon('maximize')}</button></div></div><div class="stage" id="stage" data-bg="checker"><div class="stage-head"><span id="stage-mode">透明背景</span><span id="stage-size" class="mono">512 × 512</span></div><div class="stage-center" id="stage-center"><div id="scene-viewport" class="scene-viewport"><div id="scene-frame" class="scene-frame"><div id="scene-mock" class="scene-mock" hidden aria-hidden="true"></div><div class="artboard" id="artboard"><div id="artboard-media" class="artboard-media"></div>${['nw','n','ne','e','se','s','sw','w'].map(d=>`<button type="button" class="resize-handle" data-resize="${d}" aria-label="调整容器尺寸 (${d})" title="拖拽调整容器尺寸 · 双击重置"></button>`).join('')}</div></div></div></div><div class="stage-foot"><span id="stage-caption">拖入文件，开始检查</span><span>本地预览 · 不上传素材</span></div><div class="loading" id="loading"><div class="spinner"></div><span id="loading-text">正在准备播放器…</span></div></div><div id="reference-bar" class="reference-bar" hidden><span id="reference-info"></span><button id="pin-bar">固定参考帧</button><button id="compare-bar">对比当前帧</button><button class="quiet" id="clear-reference" aria-label="清除参考帧">清除</button></div><div class="playback"><div class="timeline-labels"><span>时间线 <strong id="frame-label" class="mono" title="帧索引从 0 开始">FRAME 000 / 120</strong></span><span id="fps-label" class="mono">30 FPS</span><div class="timeline-actions"><label class="frame-jump">跳帧<input id="frame-jump" type="number" min="0" step="1" value="0" aria-label="输入目标帧（从零开始）"/></label><button id="mark-frame" class="quiet" title="标记当前时间点" aria-label="标记当前帧">${icon('flag')}标记</button></div></div><input id="timeline" class="timeline" type="range" min="0" max="1000" value="0" step="1" aria-label="动画时间线"/><div class="mark-track" id="mark-track" hidden aria-label="时间点标记"></div><div class="transport"><div class="transport-group"><button id="first" title="第一帧" aria-label="第一帧">${icon('skip-back')}</button><button id="previous" title="上一帧 ←" aria-label="上一帧">${icon('chevron-left')}</button><button id="play" class="play" title="播放 / 暂停 空格" aria-label="播放">${icon('play')}</button><button id="next" title="下一帧 →" aria-label="下一帧">${icon('chevron-right')}</button><button id="last" title="最后一帧" aria-label="最后一帧">${icon('skip-forward')}</button></div><span id="time-display" class="time mono">00:00.00 / 00:04.00</span><div class="transport-group"><select id="speed" aria-label="播放速度"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1.0×</option><option value="1.5">1.5×</option><option value="2">2.0×</option></select><button id="loop" class="on" title="循环播放" aria-label="循环播放" aria-pressed="true">${icon('repeat')}</button></div></div></div><div class="stage-settings"><span>背景</span><div class="swatches"><button class="swatch selected" data-bg="checker" title="透明棋盘" aria-label="透明棋盘背景"></button><button class="swatch" data-bg="white" title="白色" aria-label="白色背景"></button><button class="swatch" data-bg="dark" title="深色" aria-label="深色背景"></button><input id="bg-color" type="color" value="#eae6f3" aria-label="自定义背景色"/></div><select id="scene-preset" aria-label="场景模拟"><option value="">模拟场景</option><option value="room">语聊房</option><option value="live">直播间</option></select><button id="scene-bg" class="quiet" title="导入房间截图作为背景">${icon('image')}背景图</button><div class="divider"></div><span>缩放</span><select class="zoom" id="zoom" aria-label="预览缩放"><option value="fit">适应画布</option><option value="0.5">50%</option><option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option></select><button class="quiet" id="canvas-toggle" aria-expanded="false">画布</button><button class="quiet" id="container-toggle" aria-expanded="false">容器</button><button class="quiet" id="bounds" aria-pressed="false">${icon('scan')}边界</button><button class="quiet" id="range-toggle" aria-expanded="false">A–B 区间</button><span id="range-chip" class="range-chip" hidden></span></div><div id="canvas-settings" class="stage-settings" hidden style="display:none;border-top:1px solid var(--line)"><label>画布尺寸 <select id="canvas-preset" class="form-input" style="width:auto;margin:0;padding:3px 6px;font-size:11px"><option value="auto">自适应视口</option><option value="750x1334">750 × 1334</option><option value="750x1624">750 × 1624</option><option value="375x812">375 × 812</option><option value="1080x1920">1080 × 1920</option><option value="custom">自定义</option></select></label><label>宽 <input id="canvas-w" type="number" min="1" max="8192" step="1" class="frame-input" placeholder="自动"/> px</label><label>高 <input id="canvas-h" type="number" min="1" max="8192" step="1" class="frame-input" placeholder="自动"/> px</label><button id="canvas-reset" class="quiet">重置</button></div><div id="container-settings" class="stage-settings" hidden style="display:none;border-top:1px solid var(--line)"><label>容器预设 <select id="container-preset" class="form-input" style="width:auto;margin:0;padding:3px 6px;font-size:11px"><option value="match">匹配素材</option><option value="fill-canvas">铺满画布</option><option value="9:19.5">全面屏 9:19.5</option><option value="9:16">竖屏 9:16</option><option value="16:9">横屏 16:9</option><option value="1:1">1:1 方形</option></select></label><span id="container-pos-fields" class="container-pos-fields" hidden><label>X <input id="container-x" type="number" min="-8192" max="8192" step="1" class="frame-input"/> px</label><label>Y <input id="container-y" type="number" min="-8192" max="8192" step="1" class="frame-input"/> px</label><select id="container-align" class="form-input" aria-label="快速定位" style="width:auto;margin:0;padding:3px 6px;font-size:11px"><option value="">快速定位…</option><option value="center">居中</option><option value="fill">铺满画布</option><option value="top-banner">顶部进场区</option><option value="bottom-gift">底部礼物区</option><option value="host-seat">语聊房 · 主持位</option><option value="seat-1">语聊房 · 1 号麦位</option></select></span><label>宽 <input id="container-w" type="number" min="1" max="8192" step="1" class="frame-input"/> px</label><label>高 <input id="container-h" type="number" min="1" max="8192" step="1" class="frame-input"/> px</label><label>填充 <select id="container-fit" class="form-input" style="width:auto;margin:0;padding:3px 6px;font-size:11px"><option value="contain">Contain 完整</option><option value="cover">Cover 裁剪</option><option value="fill">Fill 拉伸</option></select></label><button id="container-reset" class="quiet">重置</button></div><div id="range-settings" class="stage-settings" hidden style="display:none;border-top:1px solid var(--line)"><label>起点 <input id="range-a" type="number" min="0" value="0" step="0.01" class="frame-input"/> s</label><label>终点 <input id="range-b" type="number" min="0" value="4" step="0.01" class="frame-input"/> s</label><button id="set-range-a" title="将当前时间设为起点（I）">设 A</button><button id="set-range-b" title="将当前时间设为终点（O）">设 B</button><button id="apply-range">应用区间</button><button id="clear-range" class="quiet">清除</button></div></div><div class="note-bar"><span class="dot"></span><span id="status-note">本地解码，无需上传。选择左侧示例，探索不同格式。</span></div></section>
 <aside class="panel right"><div class="tabs" role="tablist" aria-label="检查面板"><button data-tab="overview" class="active" role="tab" aria-selected="true">素材信息</button><button data-tab="resources" role="tab" aria-selected="false">动态资源</button><button data-tab="review" role="tab" aria-selected="false">验收</button><button data-tab="api" role="tab" aria-selected="false">API</button></div><div id="inspector" class="inspector"></div><div class="inspector-bottom"><button id="restore-config-direct" class="quiet">恢复配置</button><button id="export-config">${icon('file-json')}导出配置</button></div></aside></main>
 <footer><div class="formats-line"><span>支持格式</span>${formats.map(f=>`<span>${f}</span>`).join('')}</div><span><kbd>Space</kbd> 播放 <kbd>←</kbd><kbd>→</kbd> 逐帧 · MotionScope v0.3.1</span></footer>
 <input id="file-input" type="file" multiple hidden accept=".pag,.svga,.json,.lottie,.zip,.skel,.atlas,.mp4,.png,.apng,.webp,.gif,.jpg,.jpeg"/><input id="folder-input" type="file" webkitdirectory multiple hidden/><input id="scene-input" type="file" accept="image/*" hidden/><input id="config-input" type="file" accept=".json" hidden/>
@@ -68,7 +69,12 @@ function syncStageSize(target=adapter){
   if(!target)return;
   const size=target.displaySize?.()||target.meta,mw=size.width||0,mh=size.height||0;
   const cw=state.containerWidth||mw,ch=state.containerHeight||mh;
-  $('#stage-size').textContent=(cw&&ch&&mw&&mh&&(cw!==mw||ch!==mh))?`容器 ${cw}×${ch} · 素材 ${mw}×${mh}`:`${mw||'?'} × ${mh||'?'}`;
+  const hasCanvas=Number.isFinite(state.canvasWidth)&&state.canvasWidth>0&&Number.isFinite(state.canvasHeight)&&state.canvasHeight>0;
+  if(hasCanvas||(cw&&ch&&mw&&mh&&(cw!==mw||ch!==mh))){
+    $('#stage-size').textContent=[hasCanvas?`画布 ${state.canvasWidth}×${state.canvasHeight}`:null,`容器 ${cw}×${ch}`,`素材 ${mw}×${mh}`].filter(Boolean).join(' · ');
+  }else{
+    $('#stage-size').textContent=`${mw||'?'} × ${mh||'?'}`;
+  }
 }
 function getReview(entry=active){if(!entry)return normalizeReview();return entry.review??=normalizeReview();}
 function currentContext(){return reviewContext(adapter.meta,adapter.getSettings?.()||{},active?.grid||adapter.grid||null);}
@@ -110,7 +116,7 @@ async function load(entry){
   const token=++loadId;seekVersion++;loading=true;setPlaying(false);$('#loading').classList.add('visible');$('#loading-text').textContent=`正在加载 ${entry.format} 播放器…`;
   while(busy)await new Promise(resolve=>setTimeout(resolve,10));
   if(active&&adapter?.getSettings)active.adapterSettings=structuredClone(adapter.getSettings());
-  disposeAdapter(adapter);adapter=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];active=entry;state.time=0;state.rangeStart=0;state.rangeEnd=null;state.sceneX=0;state.sceneY=0;state.containerWidth=null;state.containerHeight=null;$('#current-name').textContent=entry.name;$('#current-format').textContent=entry.format.toUpperCase();renderLibrary();updateTransport();renderInspector();renderMarks();
+  disposeAdapter(adapter);adapter=null;urls.forEach(u=>URL.revokeObjectURL(u));urls=[];active=entry;state.time=0;state.rangeStart=0;state.rangeEnd=null;state.containerX=null;state.containerY=null;state.containerWidth=null;state.containerHeight=null;$('#current-name').textContent=entry.name;$('#current-format').textContent=entry.format.toUpperCase();renderLibrary();updateTransport();renderInspector();renderMarks();
   $('#artboard-media').replaceChildren();$('#artboard-media').style.cssText='';$('#artboard').style.cssText='';$('#artboard').classList.toggle('bordered',state.border);
   try {
     const bundle=await getBundle(entry);entry.file=entry.file||bundle[0];if(entry.dependencyError)throw new Error(entry.dependencyError);
@@ -176,6 +182,7 @@ function syncRange(){
   const duration=adapter?.meta.duration||0;
   $('#range-a').value=String(state.rangeStart);$('#range-b').value=String(state.rangeEnd??duration);
   $('#range-a').max=String(duration);$('#range-b').max=String(duration);$('#range-chip').hidden=state.rangeEnd===null;$('#range-chip').textContent=state.rangeEnd!==null?`${state.rangeStart.toFixed(2)}–${state.rangeEnd.toFixed(2)}s`:'';
+  $('#range-toggle').classList.toggle('on',state.rangeEnd!==null);
 }
 function resetTimelineForAdapter(){
   if(!adapter)return;
@@ -184,45 +191,55 @@ function resetTimelineForAdapter(){
   state.rangeStart=0;state.rangeEnd=null;syncRange();updateTransport();renderMarks();
 }
 
-function syncContainerUI(){
+function syncCanvasUI(){
+  const has=Number.isFinite(state.canvasWidth)&&state.canvasWidth>0&&Number.isFinite(state.canvasHeight)&&state.canvasHeight>0;
+  if(document.activeElement!==$('#canvas-w'))$('#canvas-w').value=has?String(state.canvasWidth):'';
+  if(document.activeElement!==$('#canvas-h'))$('#canvas-h').value=has?String(state.canvasHeight):'';
+  const key=has?`${state.canvasWidth}x${state.canvasHeight}`:'auto';
+  $('#canvas-preset').value=['auto','750x1334','750x1624','375x812','1080x1920'].includes(key)?key:'custom';
+  $('#canvas-toggle').classList.toggle('on',has);
+  $('#canvas-toggle').textContent=has?`画布 ${state.canvasWidth}×${state.canvasHeight}`:'画布';
+}
+function syncContainerUI(layout){
   const size=adapter?.displaySize?.()||adapter?.meta,mw=size?.width||512,mh=size?.height||512;
   const cw=state.containerWidth||mw,ch=state.containerHeight||mh;
+  const cx=layout?layout.containerX:(state.containerX??0),cy=layout?layout.containerY:(state.containerY??0);
+  if(document.activeElement!==$('#container-x'))$('#container-x').value=String(cx);
+  if(document.activeElement!==$('#container-y'))$('#container-y').value=String(cy);
   if(document.activeElement!==$('#container-w'))$('#container-w').value=String(cw);
   if(document.activeElement!==$('#container-h'))$('#container-h').value=String(ch);
+  const hasCanvas=!!layout?.hasCanvas;
+  $('#container-pos-fields').hidden=!hasCanvas;
   $('#container-fit').value=state.containerFit;
   $('#container-preset').value=(!state.containerWidth&&!state.containerHeight)?'match':'';
-  $('#artboard').classList.toggle('custom-container',!!(state.containerWidth||state.containerHeight));
+  const customSize=!!(state.containerWidth||state.containerHeight);
+  const customAny=customSize||state.containerFit!=='contain'||(hasCanvas&&(state.containerX!==null||state.containerY!==null));
+  $('#artboard').classList.toggle('custom-container',customSize);
+  $('#container-toggle').classList.toggle('on',customAny);
+  $('#container-toggle').textContent=customSize?`容器 ${cw}×${ch}`:state.containerFit!=='contain'?`容器 ${state.containerFit}`:'容器';
 }
 function fit(){
   if(!adapter)return;
-  const box=$('#stage-center'),frame=$('#scene-frame'),scene=$('#scene-mock'),art=$('#artboard'),media=$('#artboard-media');
+  const box=$('#stage-center'),viewport=$('#scene-viewport'),frame=$('#scene-frame'),scene=$('#scene-mock'),art=$('#artboard'),media=$('#artboard-media');
   const display=adapter.displaySize?.(),mw=display?.width||adapter.meta.width||512,mh=display?.height||adapter.meta.height||512;
-  const w=state.containerWidth||mw,h=state.containerHeight||mh;
   const availableWidth=Math.max(1,box.clientWidth-24),availableHeight=Math.max(1,box.clientHeight-10);
+  const layout=computeStageLayout({availableWidth,availableHeight,canvasWidth:state.canvasWidth,canvasHeight:state.canvasHeight,containerX:state.containerX,containerY:state.containerY,containerWidth:state.containerWidth,containerHeight:state.containerHeight,mediaWidth:mw,mediaHeight:mh,zoom:state.zoom});
   const inScene=isSceneMode();
-  frame.classList.toggle('active',inScene);
-  frame.classList.toggle('show-bounds',inScene&&state.border);
-  art.style.width=`${w}px`;art.style.height=`${h}px`;art.style.maxWidth='';
+  viewport.style.width=`${layout.scaledW}px`;viewport.style.height=`${layout.scaledH}px`;
+  frame.style.width=`${layout.boardW}px`;frame.style.height=`${layout.boardH}px`;
+  frame.style.transform=`scale(${layout.viewScale})`;
+  frame.classList.toggle('active',layout.hasCanvas||inScene);
+  frame.classList.toggle('show-bounds',(layout.hasCanvas||inScene)&&state.border);
+  scene.style.width='100%';scene.style.height='100%';
+  art.style.width=`${layout.containerW}px`;art.style.height=`${layout.containerH}px`;art.style.maxWidth='';
+  if(layout.hasCanvas){art.style.position='absolute';art.style.left=`${layout.containerX}px`;art.style.top=`${layout.containerY}px`;}
+  else{art.style.position='relative';art.style.left='';art.style.top='';}
+  art.style.transform='';
   media.style.width=`${mw}px`;media.style.height=`${mh}px`;
-  const {scaleX,scaleY}=computeContainerMediaTransform(w,h,mw,mh,state.containerFit);
+  const {scaleX,scaleY}=computeContainerMediaTransform(layout.containerW,layout.containerH,mw,mh,state.containerFit);
   media.style.transform=`scale(${scaleX}, ${scaleY})`;
-  let viewScale=1;
-  if(inScene){
-    const isCustomImage=state.background==='scene'&&sceneImageSize;
-    const sceneAspect=isCustomImage?sceneImageSize.width/sceneImageSize.height:9/16;
-    const sceneNaturalWidth=isCustomImage?sceneImageSize.width:750;
-    const layout=computeSceneLayout({availableWidth,availableHeight,artWidth:w,artHeight:h,sceneAspect,sceneNaturalWidth,sceneBase:state.sceneBase,sceneScale:state.sceneScale,sceneX:state.sceneX,sceneY:state.sceneY});
-    frame.style.width=`${layout.sceneWidth}px`;frame.style.height=`${layout.sceneHeight}px`;
-    scene.style.width='100%';scene.style.height='100%';
-    viewScale=layout.scale;
-    art.style.transform=`translate(${layout.offsetX}px, ${layout.offsetY}px) scale(${viewScale})`;
-  }else{
-    frame.style.width='';frame.style.height='';scene.style.width='';scene.style.height='';
-    viewScale=state.zoom==='fit'?Math.max(.01,Math.min(availableWidth/w,availableHeight/h,1.5)):+state.zoom;
-    art.style.transform=`scale(${viewScale})`;
-  }
-  art.dataset.scale=String(viewScale);
-  syncContainerUI();syncStageSize();
+  art.dataset.scale=String(layout.viewScale);
+  syncCanvasUI();syncContainerUI(layout);syncStageSize();
 }
 
 function currentFrame(){if(!adapter)return 0;if(adapter.delays)return frameAt(adapter.delays,state.time*1000);return Math.min((adapter.meta.frames||1)-1,Math.floor(state.time*(adapter.meta.fps||30)+1e-6));}
@@ -400,7 +417,7 @@ function bindDynamicPanel(slots){
       const file=e.target.files[0];if(!file)return;dynamicFeedback('正在读取本地图片及 SHA-256…',true);
       try{const image=await imageInput(file,caseState.pending.get(slot.key)?.image);if(!current())return;
         const draft=new Map(caseState.draft);draft.set(slot.key,{id:slot.id,type:'image',options:readOptions(el,slot),...image});checkDynamicStorage(entry,{...caseState,draft});caseState.draft=draft;renderInspector();toast('图片已准备，点击应用单槽或应用全部。');
-      }catch(err){toast(err.message);}finally{dynamicFeedback('图片选择后为待应用。',false);}
+      }catch(err){toast(err.message);}finally{e.target.value='';dynamicFeedback('图片选择后为待应用。',false);}
     });
     el.querySelector('[data-apply]').onclick=async()=>{
       if(!current())return;stage(el,slot);const item=caseState.draft.get(slot.key)||caseState.applied.get(slot.key);
@@ -474,7 +491,6 @@ async function verifyRecordFiles(record,entry){
   }
 }
 function syncSettingsUI(target){
-  $('#scene-base').value=state.sceneBase;$('#scene-scale').value=state.sceneScale;
   applyBackground(state.background);$('#bg-color').value=state.color;$('#stage').style.setProperty('--custom-bg',state.color);
   $('#zoom').value=state.zoom;$('#speed').value=state.speed;target.setSpeed?.(state.speed);
   $('#bounds').setAttribute('aria-pressed',state.border);$('#artboard').classList.toggle('bordered',state.border);
@@ -544,7 +560,7 @@ async function captureFrame(limit){
 }
 async function screenshot(){
   try{const shot=await captureFrame();if(!shot)return;
-    shot.canvas.toBlob(blob=>{if(!blob)return toast('当前帧无法导出。');download(`${stem(shot.info.name)}-frame-${shot.info.frame}.png`,blob,'image/png');toast('已导出当前透明帧 PNG（不包含预览背景）');});
+    shot.canvas.toBlob(blob=>{if(!blob)return toast('当前帧无法导出。');download(`${stem(shot.info.name)}-frame-${shot.info.frame}.png`,blob,'image/png');toast((state.containerWidth||state.containerHeight)?'已导出原始动画透明帧 PNG（不包含容器裁剪与预览背景）':'已导出当前透明帧 PNG（不包含预览背景）');});
   }catch(e){toast(`截图失败：${e.message}`);}
 }
 async function pinFrame(){
@@ -588,12 +604,13 @@ function applyBackground(bg){
   if(bg==='scene'&&!sceneURL)bg='checker';
   state.background=bg;$('#stage').dataset.bg=bg;$('#stage-mode').textContent=({checker:'透明背景',white:'白色背景',dark:'深色背景',custom:'自定义背景',scene:'场景截图',room:'语聊房 · 9:16 模拟',live:'直播间 · 9:16 模拟'})[bg];
   const mock=['room','live'].includes(bg),customScene=bg==='scene'&&!!sceneURL,inScene=mock||customScene;
+  if(mock&&state.canvasWidth===null){state.canvasWidth=750;state.canvasHeight=1334;autoCanvas=true;}
+  else if(!inScene&&autoCanvas){state.canvasWidth=null;state.canvasHeight=null;autoCanvas=false;}
   $('#scene-mock').hidden=!inScene;
   if(mock)$('#scene-mock').innerHTML=sceneMockup(bg);
   else if(customScene)$('#scene-mock').innerHTML=`<img src="${sceneURL}" alt="" draggable="false"/>`;
   else $('#scene-mock').replaceChildren();
   $('#scene-preset').value=mock?bg:'';
-  $('#zoom').hidden=inScene;$('#scene-scale').hidden=!inScene;$('#scene-base').hidden=!inScene;$('#scene-reset-pos').hidden=!inScene;
   document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('selected',b.dataset.bg===bg));fit();
 }
 
@@ -604,48 +621,87 @@ function guide(){showDialog('从素材到验收，只需四步',`<h3>01 · 导�
 for(const id of ['upload-main','add-files'])$('#'+id).onclick=()=>{attachTarget=null;$('#file-input').click();};$('#upload-folder').onclick=()=>{attachTarget=null;$('#folder-input').click();};$('#file-input').onchange=e=>importFiles(e.target.files);$('#file-input').addEventListener('cancel',()=>{attachTarget=null;});$('#folder-input').onchange=e=>importFiles(e.target.files);$('#search').oninput=renderLibrary;$('#file-list').onclick=e=>{if(importing||loading)return toast('请等待当前素材操作完成。');const remove=e.target.closest('[data-remove]');if(remove)return removeEntry(remove.dataset.remove);const b=e.target.closest('[data-id]');if(b){setView('preview');load(entries.find(x=>x.id===b.dataset.id));}};
 document.querySelectorAll('[data-library]').forEach(b=>b.onclick=()=>{libraryMode=b.dataset.library;renderLibrary();});document.querySelectorAll('.mobile-views [data-view]').forEach(b=>b.onclick=()=>setView(b.dataset.view));$('#theme-choice').onchange=e=>{theme=e.target.value;try{localStorage.setItem('motionscope.theme',theme);}catch{}applyTheme();};systemTheme.addEventListener?.('change',applyTheme);narrow.addEventListener?.('change',()=>{updateReference();requestAnimationFrame(fit);});
 $('#play').onclick=()=>{if(loading||busy||!adapter)return;const end=state.rangeEnd??adapter.meta.duration;if(state.time>=end-.05&&!state.playing)seek(state.rangeStart,false).then(ok=>{if(ok)setPlaying(true);});else setPlaying(!state.playing);};$('#first').onclick=()=>seek(0);$('#last').onclick=()=>{if(adapter)seek(adapter.frameTime?adapter.frameTime(adapter.meta.frames-1):(adapter.meta.frames-1)/adapter.meta.fps);};$('#previous').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#timeline').oninput=e=>seek(+e.target.value/1000*adapter.meta.duration);$('#speed').onchange=e=>{state.speed=+e.target.value;adapter?.setSpeed?.(state.speed);};$('#loop').onclick=()=>{state.loop=!state.loop;$('#loop').classList.toggle('on',state.loop);$('#loop').setAttribute('aria-pressed',state.loop);};$('#reset').onclick=()=>{if(!active||busy||loading)return;const dc=getCase();if(dc.applied.size||dc.draft.size||dc.pending.size){if(!confirm('恢复原素材会清除已应用和待应用的动态替换，继续？'))return;if(dc.applied.size||dc.pending.size)invalidate(active,'dynamic');dc.applied.clear();dc.draft.clear();dc.pending.clear();}load(active);};$('#screenshot').onclick=screenshot;$('#pin-frame').onclick=pinFrame;$('#pin-bar').onclick=pinFrame;$('#compare-frame').onclick=compareFrame;$('#compare-bar').onclick=compareFrame;$('#clear-reference').onclick=clearReference;$('#mark-frame').onclick=openMark;$('#frame-jump').onchange=e=>{if(!adapter)return;const i=+e.target.value;if(!Number.isInteger(i)||i<0||i>=adapter.meta.frames){toast('帧索引超出范围。');e.target.value=String(currentFrame());return;}seek(adapter.frameTime?adapter.frameTime(i):i/adapter.meta.fps);};$('#frame-jump').onkeydown=e=>{if(e.key==='Enter')e.target.blur();};$('#fullscreen').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen();else $('#preview').requestFullscreen().catch(e=>toast(e.message));};
-document.querySelectorAll('.swatch').forEach(b=>b.onclick=()=>applyBackground(b.dataset.bg));$('#bg-color').oninput=e=>{state.color=e.target.value;$('#stage').style.setProperty('--custom-bg',state.color);applyBackground('custom');};let sceneURL,sceneImageSize=null;$('#scene-preset').onchange=e=>applyBackground(e.target.value||'checker');$('#scene-bg').onclick=()=>$('#scene-input').click();$('#scene-input').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{assert(file.size<=20*1024*1024,'场景截图最大 20 MB。');await assertRasterBlob(file);const nextURL=URL.createObjectURL(file);const img=await imageFrom(nextURL).catch(err=>{URL.revokeObjectURL(nextURL);throw err;});if(sceneURL)URL.revokeObjectURL(sceneURL);sceneURL=nextURL;sceneImageSize={width:img.naturalWidth,height:img.naturalHeight};applyBackground('scene');invalidate(active,'scene');if(tab==='review')renderInspector();}catch(err){toast(err.message);}finally{e.target.value='';}};$('#zoom').onchange=e=>{state.zoom=e.target.value;fit();};$('#scene-scale').onchange=e=>{state.sceneScale=e.target.value;fit();};$('#scene-base').onchange=e=>{state.sceneBase=e.target.value;fit();};$('#scene-reset-pos').onclick=()=>{state.sceneX=0;state.sceneY=0;fit();};$('#bounds').onclick=()=>{state.border=!state.border;$('#bounds').setAttribute('aria-pressed',state.border);$('#artboard').classList.toggle('bordered',state.border);fit();};
-{const art=$('#artboard');let drag=null;art.addEventListener('pointerdown',e=>{if(!isSceneMode()||!adapter||e.button!==0||e.target.closest('[data-resize]'))return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:state.sceneX,sy:state.sceneY};art.setPointerCapture(e.pointerId);art.classList.add('dragging');});art.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const frame=$('#scene-frame');state.sceneX=Math.max(-1.2,Math.min(1.2,drag.sx+(e.clientX-drag.x)/Math.max(1,frame.clientWidth)));state.sceneY=Math.max(-1.2,Math.min(1.2,drag.sy+(e.clientY-drag.y)/Math.max(1,frame.clientHeight)));fit();});const endDrag=e=>{if(!drag||e.pointerId!==drag.id)return;drag=null;art.classList.remove('dragging');try{art.releasePointerCapture(e.pointerId);}catch{}};art.addEventListener('pointerup',endDrag);art.addEventListener('pointercancel',endDrag);}
-$('#container-toggle').onclick=()=>{const el=$('#container-settings');el.hidden=!el.hidden;el.style.display=el.hidden?'none':'flex';$('#container-toggle').setAttribute('aria-expanded',String(!el.hidden));};
+document.querySelectorAll('.swatch').forEach(b=>b.onclick=()=>applyBackground(b.dataset.bg));$('#bg-color').oninput=e=>{state.color=e.target.value;$('#stage').style.setProperty('--custom-bg',state.color);applyBackground('custom');};let sceneURL,sceneImageSize=null;$('#scene-preset').onchange=e=>applyBackground(e.target.value||'checker');$('#scene-bg').onclick=()=>$('#scene-input').click();$('#scene-input').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{assert(file.size<=20*1024*1024,'场景截图最大 20 MB。');await assertRasterBlob(file);const nextURL=URL.createObjectURL(file);const img=await imageFrom(nextURL).catch(err=>{URL.revokeObjectURL(nextURL);throw err;});if(sceneURL)URL.revokeObjectURL(sceneURL);sceneURL=nextURL;sceneImageSize={width:img.naturalWidth,height:img.naturalHeight};state.canvasWidth=img.naturalWidth;state.canvasHeight=img.naturalHeight;autoCanvas=true;applyBackground('scene');invalidate(active,'scene');if(tab==='review')renderInspector();}catch(err){toast(err.message);}finally{e.target.value='';}};$('#zoom').onchange=e=>{state.zoom=e.target.value;fit();};$('#bounds').onclick=()=>{state.border=!state.border;$('#bounds').setAttribute('aria-pressed',state.border);$('#artboard').classList.toggle('bordered',state.border);fit();};
+const stageDrawers=[['#canvas-toggle','#canvas-settings'],['#container-toggle','#container-settings'],['#range-toggle','#range-settings']];
+function toggleStageDrawer(toggleSel,forceOpen=false){
+  for(const [btnSel,panelSel] of stageDrawers){
+    const panel=$(panelSel),btn=$(btnSel),open=btnSel===toggleSel?(forceOpen||panel.hidden):false;
+    panel.hidden=!open;panel.style.display=open?'flex':'none';btn.setAttribute('aria-expanded',String(open));
+  }
+}
+$('#canvas-toggle').onclick=()=>toggleStageDrawer('#canvas-toggle');
+$('#canvas-preset').onchange=e=>{const val=e.target.value;if(val==='auto'){state.canvasWidth=null;state.canvasHeight=null;autoCanvas=false;fit();return;}if(val==='custom')return;const [w,h]=val.split('x').map(Number);state.canvasWidth=w;state.canvasHeight=h;autoCanvas=false;fit();};
+const applyCanvasInputs=()=>{const w=Math.round(+$('#canvas-w').value),h=Math.round(+$('#canvas-h').value);if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>8192||h>8192)return toast('画布尺寸需为 1–8192 的整数。');state.canvasWidth=w;state.canvasHeight=h;autoCanvas=false;fit();};
+$('#canvas-w').onchange=applyCanvasInputs;$('#canvas-h').onchange=applyCanvasInputs;
+$('#canvas-reset').onclick=()=>{autoCanvas=false;if(['room','live'].includes(state.background)){state.canvasWidth=750;state.canvasHeight=1334;autoCanvas=true;}else if(state.background==='scene'&&sceneImageSize){state.canvasWidth=sceneImageSize.width;state.canvasHeight=sceneImageSize.height;autoCanvas=true;}else{state.canvasWidth=null;state.canvasHeight=null;}fit();};
+{const art=$('#artboard');let drag=null;art.addEventListener('pointerdown',e=>{if(!adapter||!state.canvasWidth||!state.canvasHeight||e.button!==0||e.target.closest('[data-resize]'))return;const size=adapter.displaySize?.()||adapter.meta,cw=state.containerWidth||size.width||512,ch=state.containerHeight||size.height||512;const sx=state.containerX??Math.round((state.canvasWidth-cw)/2),sy=state.containerY??Math.round((state.canvasHeight-ch)/2);drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx,sy,scale:Math.max(0.05,Number(art.dataset.scale)||1)};art.setPointerCapture(e.pointerId);art.classList.add('dragging');});art.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;state.containerX=Math.max(-8192,Math.min(8192,Math.round(drag.sx+(e.clientX-drag.x)/drag.scale)));state.containerY=Math.max(-8192,Math.min(8192,Math.round(drag.sy+(e.clientY-drag.y)/drag.scale)));fit();});const endDrag=e=>{if(!drag||e.pointerId!==drag.id)return;drag=null;art.classList.remove('dragging');try{art.releasePointerCapture(e.pointerId);}catch{}};art.addEventListener('pointerup',endDrag);art.addEventListener('pointercancel',endDrag);}
+$('#container-toggle').onclick=()=>toggleStageDrawer('#container-toggle');
 $('#container-fit').onchange=e=>{state.containerFit=e.target.value;fit();};
+const applyContainerPos=()=>{const x=Math.round(+$('#container-x').value),y=Math.round(+$('#container-y').value);if(!Number.isInteger(x)||!Number.isInteger(y)||x<-8192||x>8192||y<-8192||y>8192)return toast('容器坐标需为 -8192–8192 的整数。');state.containerX=x;state.containerY=y;fit();};
+$('#container-x').onchange=applyContainerPos;$('#container-y').onchange=applyContainerPos;
 const applyContainerInputs=()=>{const w=Math.round(+$('#container-w').value),h=Math.round(+$('#container-h').value);if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w>8192||h>8192)return toast('容器尺寸需为 1–8192 的整数。');state.containerWidth=w;state.containerHeight=h;fit();};
 $('#container-w').onchange=applyContainerInputs;$('#container-h').onchange=applyContainerInputs;
-$('#container-reset').onclick=()=>{state.containerWidth=null;state.containerHeight=null;state.containerFit='contain';fit();};
+$('#container-align').onchange=e=>{
+  const mode=e.target.value;e.target.value='';
+  if(!adapter||!mode||!state.canvasWidth||!state.canvasHeight)return;
+  const size=adapter.displaySize?.()||adapter.meta,cw=state.containerWidth||size.width||512,ch=state.containerHeight||size.height||512;
+  const bw=state.canvasWidth,bh=state.canvasHeight;
+  if(mode==='center'){state.containerX=null;state.containerY=null;}
+  else if(mode==='fill'){state.containerX=0;state.containerY=0;state.containerWidth=bw;state.containerHeight=bh;}
+  else if(mode==='top-banner'){state.containerX=Math.round((bw-cw)/2);state.containerY=Math.round(bh*0.14);}
+  else if(mode==='bottom-gift'){state.containerX=Math.round((bw-cw)/2);state.containerY=Math.round(bh*0.85-ch);}
+  else if(mode==='host-seat'){state.containerX=Math.round(bw*0.5-cw/2);state.containerY=Math.round(bh*(135/640)-ch/2);}
+  else if(mode==='seat-1'){state.containerX=Math.round(bw*(58/360)-cw/2);state.containerY=Math.round(bh*(205/640)-ch/2);}
+  fit();
+};
+$('#container-reset').onclick=()=>{state.containerX=null;state.containerY=null;state.containerWidth=null;state.containerHeight=null;state.containerFit='contain';fit();};
 $('#container-preset').onchange=e=>{
   if(!adapter)return;const val=e.target.value;if(!val)return;
   if(val==='match'){state.containerWidth=null;state.containerHeight=null;fit();return;}
-  const isCustom=state.background==='scene'&&sceneImageSize;
-  const designW=state.sceneBase==='auto'?(isCustom?sceneImageSize.width:750):Number(state.sceneBase);
-  const aspect=isCustom?sceneImageSize.width/sceneImageSize.height:9/16;
-  const map={'fill-scene':[designW,Math.round(designW/aspect)],'9:19.5':[designW,Math.round(designW*19.5/9)],'9:16':[designW,Math.round(designW*16/9)],'16:9':[designW,Math.round(designW*9/16)],'1:1':[designW,designW]};
-  const [cw,ch]=map[val]||[designW,designW];state.containerWidth=Math.min(8192,Math.max(1,cw));state.containerHeight=Math.min(8192,Math.max(1,ch));fit();
+  const size=adapter.displaySize?.()||adapter.meta;
+  const boardW=state.canvasWidth||size.width||750,boardH=state.canvasHeight||size.height||1334;
+  const map={'fill-canvas':[boardW,boardH,0,0],'9:19.5':[boardW,Math.round(boardW*19.5/9)],'9:16':[boardW,Math.round(boardW*16/9)],'16:9':[boardW,Math.round(boardW*9/16)],'1:1':[boardW,boardW]};
+  const [cw,ch,px,py]=map[val]||[boardW,boardW];
+  state.containerWidth=Math.min(8192,Math.max(1,cw));state.containerHeight=Math.min(8192,Math.max(1,ch));
+  if(px!==undefined){state.containerX=px;state.containerY=py;}else{state.containerX=null;state.containerY=null;}
+  fit();
 };
 {const art=$('#artboard');let resize=null;
   art.querySelectorAll('[data-resize]').forEach(handle=>{
     handle.addEventListener('pointerdown',e=>{
       if(!adapter||e.button!==0)return;e.stopPropagation();
-      const size=adapter.displaySize?.()||adapter.meta;
-      resize={id:e.pointerId,dir:handle.dataset.resize,x:e.clientX,y:e.clientY,w:state.containerWidth||size.width||512,h:state.containerHeight||size.height||512,scale:Math.max(0.05,Number(art.dataset.scale)||1)};
+      const size=adapter.displaySize?.()||adapter.meta,cw=state.containerWidth||size.width||512,ch=state.containerHeight||size.height||512;
+      const hasCanvas=Number.isFinite(state.canvasWidth)&&state.canvasWidth>0&&Number.isFinite(state.canvasHeight)&&state.canvasHeight>0;
+      const cx=hasCanvas?(state.containerX??Math.round((state.canvasWidth-cw)/2)):0,cy=hasCanvas?(state.containerY??Math.round((state.canvasHeight-ch)/2)):0;
+      resize={id:e.pointerId,dir:handle.dataset.resize,x:e.clientX,y:e.clientY,w:cw,h:ch,cx,cy,hasCanvas,scale:Math.max(0.05,Number(art.dataset.scale)||1)};
       handle.setPointerCapture(e.pointerId);art.classList.add('dragging');
     });
     handle.addEventListener('pointermove',e=>{
       if(!resize||e.pointerId!==resize.id)return;
-      const dx=(e.clientX-resize.x)/resize.scale,dy=(e.clientY-resize.y)/resize.scale,d=resize.dir;
-      let nw=resize.w,nh=resize.h;
-      if(d.includes('e'))nw+=dx*2;if(d.includes('w'))nw-=dx*2;
-      if(d.includes('s'))nh+=dy*2;if(d.includes('n'))nh-=dy*2;
+      const dx=Math.round((e.clientX-resize.x)/resize.scale),dy=Math.round((e.clientY-resize.y)/resize.scale),d=resize.dir;
+      let nw=resize.w,nh=resize.h,nx=resize.cx,ny=resize.cy;
+      if(resize.hasCanvas){
+        if(d.includes('e'))nw=Math.max(16,resize.w+dx);
+        if(d.includes('w')){nw=Math.max(16,resize.w-dx);nx=resize.cx+(resize.w-nw);}
+        if(d.includes('s'))nh=Math.max(16,resize.h+dy);
+        if(d.includes('n')){nh=Math.max(16,resize.h-dy);ny=resize.cy+(resize.h-nh);}
+        state.containerX=Math.max(-8192,Math.min(8192,nx));state.containerY=Math.max(-8192,Math.min(8192,ny));
+      }else{
+        if(d.includes('e'))nw+=dx*2;if(d.includes('w'))nw-=dx*2;
+        if(d.includes('s'))nh+=dy*2;if(d.includes('n'))nh-=dy*2;
+      }
       state.containerWidth=Math.min(8192,Math.max(16,Math.round(nw)));
       state.containerHeight=Math.min(8192,Math.max(16,Math.round(nh)));
       fit();
     });
     const endResize=e=>{if(!resize||e.pointerId!==resize.id)return;resize=null;art.classList.remove('dragging');try{handle.releasePointerCapture(e.pointerId);}catch{}};
     handle.addEventListener('pointerup',endResize);handle.addEventListener('pointercancel',endResize);
-    handle.addEventListener('dblclick',e=>{e.stopPropagation();state.containerWidth=null;state.containerHeight=null;fit();});
+    handle.addEventListener('dblclick',e=>{e.stopPropagation();state.containerWidth=null;state.containerHeight=null;state.containerX=null;state.containerY=null;fit();});
   });
 }
-function revealRange(){const el=$('#range-settings');el.hidden=false;el.style.display='flex';$('#range-toggle').setAttribute('aria-expanded','true');}
+function revealRange(){toggleStageDrawer('#range-toggle',true);}
 function setRangePoint(which){if(!adapter)return;revealRange();const duration=adapter.meta.duration;const t=state.time;if(which==='a'){if(t>=+( $('#range-b').value))$('#range-b').value=String(duration);$('#range-a').value=String(t);}else {if(t<=+$('#range-a').value)return toast('终点必须大于起点。');$('#range-b').value=String(Math.min(duration,t));}}
-$('#range-toggle').onclick=()=>{const el=$('#range-settings');el.hidden=!el.hidden;el.style.display=el.hidden?'none':'flex';$('#range-toggle').setAttribute('aria-expanded',String(!el.hidden));};$('#set-range-a').onclick=()=>setRangePoint('a');$('#set-range-b').onclick=()=>setRangePoint('b');$('#apply-range').onclick=()=>{const a=+$('#range-a').value,b=+$('#range-b').value;if(!adapter||!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||b>adapter.meta.duration+1e-8)return toast('区间需满足 0 ≤ 起点 < 终点 ≤ 动画时长。');state.rangeStart=a;state.rangeEnd=Math.min(b,adapter.meta.duration);syncRange();seek(a);toast('A–B 区间已应用');};$('#clear-range').onclick=()=>{state.rangeStart=0;state.rangeEnd=null;syncRange();toast('已恢复完整时间线');};
+$('#range-toggle').onclick=()=>toggleStageDrawer('#range-toggle');$('#set-range-a').onclick=()=>setRangePoint('a');$('#set-range-b').onclick=()=>setRangePoint('b');$('#apply-range').onclick=()=>{const a=+$('#range-a').value,b=+$('#range-b').value;if(!adapter||!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<=a||b>adapter.meta.duration+1e-8)return toast('区间需满足 0 ≤ 起点 < 终点 ≤ 动画时长。');state.rangeStart=a;state.rangeEnd=Math.min(b,adapter.meta.duration);syncRange();seek(a);toast('A–B 区间已应用');};$('#clear-range').onclick=()=>{state.rangeStart=0;state.rangeEnd=null;syncRange();toast('已恢复完整时间线');};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>setTab(b.dataset.tab));$('#export-top').onclick=()=>exportRecord(true);$('#export-config').onclick=()=>exportRecord(false);$('#restore-config-direct').onclick=()=>$('#config-input').click();$('#nav-capabilities').onclick=capabilities;$('#nav-guide').onclick=guide;$('#nav-workbench').onclick=()=>{setView('preview');window.scrollTo({top:0,behavior:'smooth'});};$('#dialog-close').onclick=()=>$('#dialog').close();$('#dialog').addEventListener('close',()=>{if($('#dialog').dataset.kind==='compare'){$('#dialog-body').replaceChildren();$('#dialog').dataset.kind='';if(reference)reference.canvas.style.clipPath='';}});$('#dialog').onclick=e=>{if(e.target===$('#dialog'))$('#dialog').close();};$('#config-input').onchange=async e=>{try{await restoreConfig(JSON.parse(await e.target.files[0].text()));}catch(err){toast(err.message);}e.target.value='';};
 let dragDepth=0;window.addEventListener('dragenter',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();dragDepth++;$('#drop-overlay').classList.add('visible');}});window.addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;$('#drop-overlay').classList.remove('visible');}});window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>{e.preventDefault();dragDepth=0;$('#drop-overlay').classList.remove('visible');attachTarget=null;importFiles(e.dataTransfer.files);});
 window.addEventListener('keydown',e=>{if($('#dialog').open)return;if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='o'){e.preventDefault();attachTarget=null;$('#file-input').click();return;}if(/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target.tagName)||e.target.isContentEditable)return;if(e.code==='Space'){e.preventDefault();if(!loading&&!busy)setPlaying(!state.playing);}else if(e.key==='ArrowLeft'){e.preventDefault();step(e.shiftKey?-10:-1);}else if(e.key==='ArrowRight'){e.preventDefault();step(e.shiftKey?10:1);}else if(!e.ctrlKey&&!e.metaKey&&!e.altKey&&['i','o'].includes(e.key.toLowerCase())){e.preventDefault();setRangePoint(e.key.toLowerCase()==='i'?'a':'b');}});new ResizeObserver(fit).observe($('#stage-center'));window.addEventListener('beforeunload',()=>{disposeAdapter(adapter);urls.forEach(u=>URL.revokeObjectURL(u));if(sceneURL)URL.revokeObjectURL(sceneURL);});
