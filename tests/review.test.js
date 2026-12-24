@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {validateLottie,validateMeta,findLocal,expandFiles,reconcileTimeline,normalizeSettings,selectCompanion,manifestPath,computeSceneLayout,computeContainerMediaTransform} from '../src/core.js';
+import {validateLottie,validateMeta,findLocal,expandFiles,reconcileTimeline,normalizeSettings,selectCompanion,manifestPath,computeStageLayout,computeContainerMediaTransform} from '../src/core.js';
 import {parseVapc,validateVap,resolveVap} from '../src/adapters/vap-config.js';
 import {demoData} from '../src/demo.js';
 const sample=async name=>new File([await readFile(new URL('../public/samples/'+name,import.meta.url))],name);
@@ -61,17 +61,19 @@ test('config manifest paths survive normal archive/folder renaming',()=>{
   assert.equal(manifestPath(img,main),'../img/avatar.png');
   assert.equal(manifestPath({...img,localPath:'zip2/img/avatar.png'},{...main,localPath:'zip2/anim/main.json'}),'../img/avatar.png');
 });
-test('scene layout scales relative to design width and preserves normalized scene offsets',()=>{
-  const small=computeSceneLayout({availableWidth:800,availableHeight:640,artWidth:150,artHeight:150,sceneAspect:9/16,sceneNaturalWidth:750});
-  assert.equal(small.sceneWidth,360);assert.equal(small.sceneHeight,640);assert.equal(small.designWidth,750);
-  assert.ok(Math.abs(small.scale-360/750)<1e-6);
-  const wide=computeSceneLayout({availableWidth:800,availableHeight:640,artWidth:1500,artHeight:500,sceneAspect:9/16,sceneNaturalWidth:750});
-  assert.ok(Math.abs(wide.scale-360/1500)<1e-6);
-  const custom=computeSceneLayout({availableWidth:800,availableHeight:640,artWidth:512,artHeight:512,sceneAspect:1080/2340,sceneNaturalWidth:1080,sceneBase:'auto',sceneScale:'0.5',sceneX:0.25,sceneY:-0.5});
-  assert.equal(custom.designWidth,1080);assert.ok(Math.abs(custom.offsetX-custom.sceneWidth*0.25)<1e-6);
-  const s=normalizeSettings({background:'room',sceneBase:'1080',sceneScale:'0.75',sceneX:5,sceneY:-0.25,containerWidth:750,containerHeight:1624,containerFit:'cover'},2);
-  assert.equal(s.background,'room');assert.equal(s.sceneBase,'1080');assert.equal(s.sceneScale,'0.75');assert.equal(s.sceneX,1.2);assert.equal(s.sceneY,-0.25);
-  assert.equal(s.containerWidth,750);assert.equal(s.containerHeight,1624);assert.equal(s.containerFit,'cover');
+test('stage layout decouples workbench canvas, animation container, and intrinsic media size',()=>{
+  const fixed=computeStageLayout({availableWidth:800,availableHeight:640,canvasWidth:750,canvasHeight:1334,containerWidth:150,containerHeight:150,mediaWidth:150,mediaHeight:150,zoom:'fit'});
+  assert.equal(fixed.hasCanvas,true);assert.equal(fixed.boardW,750);assert.equal(fixed.boardH,1334);
+  assert.ok(Math.abs(fixed.viewScale-640/1334)<1e-6);
+  assert.equal(fixed.containerX,300);assert.equal(fixed.containerY,592);
+  const placed=computeStageLayout({availableWidth:800,availableHeight:640,canvasWidth:750,canvasHeight:1334,containerX:58,containerY:205,containerWidth:200,containerHeight:200,mediaWidth:512,mediaHeight:512,zoom:'1'});
+  assert.equal(placed.viewScale,1);assert.equal(placed.scaledW,750);assert.equal(placed.scaledH,1334);
+  assert.equal(placed.containerX,58);assert.equal(placed.containerY,205);assert.equal(placed.containerW,200);
+  const auto=computeStageLayout({availableWidth:800,availableHeight:640,mediaWidth:512,mediaHeight:512,zoom:'fit'});
+  assert.equal(auto.hasCanvas,false);assert.equal(auto.boardW,512);assert.equal(auto.containerX,0);
+  const s=normalizeSettings({background:'room',canvasWidth:750,canvasHeight:1334,containerX:58,containerY:-20,containerWidth:300,containerHeight:400,containerFit:'cover'},2);
+  assert.equal(s.background,'room');assert.equal(s.canvasWidth,750);assert.equal(s.canvasHeight,1334);
+  assert.equal(s.containerX,58);assert.equal(s.containerY,-20);assert.equal(s.containerWidth,300);assert.equal(s.containerHeight,400);assert.equal(s.containerFit,'cover');
 });
 test('container media transform decouples container aspect from intrinsic asset size',()=>{
   assert.deepEqual(computeContainerMediaTransform(750,1624,750,1334,'contain'),{scaleX:1,scaleY:1});
