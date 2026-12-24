@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {validateLottie,validateMeta,findLocal,expandFiles,reconcileTimeline,normalizeSettings,selectCompanion,manifestPath} from '../src/core.js';
+import {validateLottie,validateMeta,findLocal,expandFiles,reconcileTimeline,normalizeSettings,selectCompanion,manifestPath,computeSceneLayout} from '../src/core.js';
 import {parseVapc,validateVap,resolveVap} from '../src/adapters/vap-config.js';
 import {demoData} from '../src/demo.js';
 const sample=async name=>new File([await readFile(new URL('../public/samples/'+name,import.meta.url))],name);
@@ -60,4 +60,15 @@ test('config manifest paths survive normal archive/folder renaming',()=>{
   const main={name:'main.json',localPath:'zip1/anim/main.json'},img={name:'avatar.png',localPath:'zip1/img/avatar.png'};
   assert.equal(manifestPath(img,main),'../img/avatar.png');
   assert.equal(manifestPath({...img,localPath:'zip2/img/avatar.png'},{...main,localPath:'zip2/anim/main.json'}),'../img/avatar.png');
+});
+test('scene layout scales relative to design width and preserves normalized scene offsets',()=>{
+  const small=computeSceneLayout({availableWidth:800,availableHeight:640,artWidth:150,artHeight:150,sceneAspect:9/16,sceneNaturalWidth:750});
+  assert.equal(small.sceneWidth,360);assert.equal(small.sceneHeight,640);assert.equal(small.designWidth,750);
+  assert.ok(Math.abs(small.scale-360/750)<1e-6);
+  const wide=computeSceneLayout({availableWidth:800,availableHeight:640,artWidth:1500,artHeight:500,sceneAspect:9/16,sceneNaturalWidth:750});
+  assert.ok(Math.abs(wide.scale-360/1500)<1e-6);
+  const custom=computeSceneLayout({availableWidth:800,availableHeight:640,artWidth:512,artHeight:512,sceneAspect:1080/2340,sceneNaturalWidth:1080,sceneBase:'auto',sceneScale:'0.5',sceneX:0.25,sceneY:-0.5});
+  assert.equal(custom.designWidth,1080);assert.ok(Math.abs(custom.offsetX-custom.sceneWidth*0.25)<1e-6);
+  const s=normalizeSettings({background:'room',sceneBase:'1080',sceneScale:'0.75',sceneX:5,sceneY:-0.25},2);
+  assert.equal(s.background,'room');assert.equal(s.sceneBase,'1080');assert.equal(s.sceneScale,'0.75');assert.equal(s.sceneX,1.2);assert.equal(s.sceneY,-0.25);
 });

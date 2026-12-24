@@ -25,10 +25,21 @@ export function frameAt(delays, milliseconds) {
 }
 export function frameTime(delays,index) { return delays.slice(0,index).reduce((a,b)=>a+b,0)/1000; }
 export function normalizeSettings(input={},duration) {
-  const validSpeed=[.25,.5,1,1.5,2],validZoom=['fit','0.5','1','1.5','2'];
+  const validSpeed=[.25,.5,1,1.5,2],validZoom=['fit','0.5','1','1.5','2'],validBase=['auto','375','750','1080'],validSceneScale=['auto','0.25','0.5','0.75','1','1.25','1.5'];
   const a=Number(input.rangeStart)||0,b=input.rangeEnd===null?null:Number(input.rangeEnd);
   const rangeValid=Number.isFinite(b)&&a>=0&&b>a&&b<=duration;
-  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker',border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null};
+  const clampOffset=v=>Number.isFinite(Number(v))?Math.max(-1.2,Math.min(1.2,Number(v))):0;
+  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker',border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,sceneBase:validBase.includes(String(input.sceneBase))?String(input.sceneBase):'auto',sceneScale:validSceneScale.includes(String(input.sceneScale))?String(input.sceneScale):'auto',sceneX:clampOffset(input.sceneX),sceneY:clampOffset(input.sceneY)};
+}
+export function computeSceneLayout({availableWidth,availableHeight,artWidth,artHeight,sceneAspect=9/16,sceneNaturalWidth=750,sceneBase='auto',sceneScale='auto',sceneX=0,sceneY=0}) {
+  const ratio=Number.isFinite(sceneAspect)&&sceneAspect>0?sceneAspect:9/16;
+  let sceneWidth=availableWidth,sceneHeight=sceneWidth/ratio;
+  if(sceneHeight>availableHeight){sceneHeight=availableHeight;sceneWidth=sceneHeight*ratio;}
+  sceneWidth=Math.max(1,sceneWidth);sceneHeight=Math.max(1,sceneHeight);
+  const designWidth=sceneBase==='auto'?(Number.isFinite(sceneNaturalWidth)&&sceneNaturalWidth>0?sceneNaturalWidth:750):Number(sceneBase);
+  const baseScale=sceneWidth/designWidth;
+  const scale=sceneScale==='auto'?Math.max(0.01,Math.min(baseScale,sceneWidth/artWidth,sceneHeight/artHeight)):Math.max(0.01,baseScale*Number(sceneScale));
+  return {sceneWidth,sceneHeight,designWidth,scale,offsetX:sceneX*sceneWidth,offsetY:sceneY*sceneHeight};
 }
 export function validateGrid(imageWidth,imageHeight,{columns,rows,count,fps}) {
   assert([columns,rows,count,fps].every(Number.isFinite),'网格参数必须为数字。');
