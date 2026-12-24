@@ -127,9 +127,13 @@ nav{margin-left:18px;gap:18px}.header-actions{gap:8px}.privacy{color:var(--muted
   .sidebar-bottom,.inspector-bottom,.panel-heading{flex:none}
 }
 .time{white-space:nowrap}
+.stage-mode-switch{display:inline-flex;padding:2px;border-radius:7px;background:var(--panel);border:1px solid var(--line);gap:2px;flex-shrink:0}
+.stage-mode-switch button{border:0;padding:4px 10px;font-size:11px;border-radius:5px;color:var(--muted);background:transparent}
+.stage-mode-switch button[aria-selected=true]{background:var(--selected);color:var(--accent);font-weight:600}
 .scene-viewport{margin:auto;flex:none;position:relative}
 .scene-frame{position:relative;transform-origin:top left;display:flex;align-items:center;justify-content:center}
 .scene-frame.active{overflow:hidden;border-radius:10px;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 45%,var(--line)),0 10px 40px #0003}
+.scene-frame.phone-bezel{border-radius:36px;box-shadow:0 0 0 4px #1f2430,0 14px 44px #0004}
 .scene-frame.active.show-bounds{overflow:visible}
 .scene-frame.active .artboard{cursor:grab;touch-action:none}
 .scene-frame.active .artboard.dragging{cursor:grabbing;transition:none}

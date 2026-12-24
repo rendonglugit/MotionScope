@@ -43,7 +43,9 @@ export function normalizeSettings(input={},duration) {
   if(device!=='none'&&device!=='custom'){cw=DEVICE_PRESETS[device].width;ch=DEVICE_PRESETS[device].height;}
   if(device==='none'){cw=null;ch=null;}
   if(device==='custom'&&(!cw||!ch)){device='none';cw=null;ch=null;}
-  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker',border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,device,canvasWidth:cw,canvasHeight:ch,containerX:optPos(input.containerX),containerY:optPos(input.containerY),containerWidth:optDim(input.containerWidth),containerHeight:optDim(input.containerHeight),containerFit:validFit.includes(String(input.containerFit))?String(input.containerFit):'contain'};
+  const bg=['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker';
+  const stageMode=['inspect','phone'].includes(input.stageMode)?input.stageMode:((device!=='none'||['room','live'].includes(bg))?'phone':'inspect');
+  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:bg,border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,stageMode,device,canvasWidth:cw,canvasHeight:ch,containerX:optPos(input.containerX),containerY:optPos(input.containerY),containerWidth:optDim(input.containerWidth),containerHeight:optDim(input.containerHeight),containerFit:validFit.includes(String(input.containerFit))?String(input.containerFit):'contain'};
 }
 export function computeContainerMediaTransform(containerW,containerH,mediaW,mediaH,fit='contain') {
   const cw=Math.max(1,Number(containerW)||1),ch=Math.max(1,Number(containerH)||1),mw=Math.max(1,Number(mediaW)||1),mh=Math.max(1,Number(mediaH)||1);
@@ -51,8 +53,12 @@ export function computeContainerMediaTransform(containerW,containerH,mediaW,medi
   const s=fit==='cover'?Math.max(cw/mw,ch/mh):Math.min(cw/mw,ch/mh);
   return {scaleX:s,scaleY:s};
 }
-export function computeStageLayout({availableWidth,availableHeight,canvasWidth=null,canvasHeight=null,containerX=null,containerY=null,containerWidth=null,containerHeight=null,mediaWidth=512,mediaHeight=512,zoom='fit'}) {
+export function computeStageLayout({stageMode='phone',availableWidth,availableHeight,canvasWidth=null,canvasHeight=null,containerX=null,containerY=null,containerWidth=null,containerHeight=null,mediaWidth=512,mediaHeight=512,zoom='fit'}) {
   const mw=Math.max(1,Number(mediaWidth)||512),mh=Math.max(1,Number(mediaHeight)||512);
+  if(stageMode==='inspect'){
+    const viewScale=zoom==='fit'?Math.max(0.01,Math.min(availableWidth/mw,availableHeight/mh,1.5)):Math.max(0.01,Number(zoom)||1);
+    return {hasCanvas:false,boardW:mw,boardH:mh,viewScale,scaledW:mw*viewScale,scaledH:mh*viewScale,containerX:0,containerY:0,containerW:mw,containerH:mh};
+  }
   const cw=Math.max(1,Number(containerWidth)||mw),ch=Math.max(1,Number(containerHeight)||mh);
   const hasCanvas=Number.isFinite(canvasWidth)&&canvasWidth>0&&Number.isFinite(canvasHeight)&&canvasHeight>0;
   const boardW=hasCanvas?canvasWidth:cw,boardH=hasCanvas?canvasHeight:ch;

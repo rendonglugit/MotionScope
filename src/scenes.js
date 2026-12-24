@@ -26,11 +26,13 @@ export function deviceOverlay(notch,width,height){
   const bottomY=notch==='classic'?height:Math.round(height*0.965);
   const islandW=Math.round(width*0.28),islandH=Math.round(width*0.075),islandR=Math.round(islandH/2);
   const holeR=Math.round(width*0.022),homeW=Math.round(width*0.34),homeH=Math.max(4,Math.round(width*0.011));
-  const stroke=Math.max(1,Math.round(width/400));
+  const stroke=Math.max(1,Math.round(width/400)),fs=Math.max(11,Math.round(width*0.032));
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">
     <line x1="0" y1="${topY}" x2="${width}" y2="${topY}" stroke="#9b8cae" stroke-width="${stroke}" stroke-dasharray="${stroke*4} ${stroke*4}" opacity="0.55"/>
-    ${notch==='island'?`<rect x="${Math.round((width-islandW)/2)}" y="${Math.round(height*0.013)}" width="${islandW}" height="${islandH}" rx="${islandR}" fill="#14161f" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.2" stroke-width="${stroke}"/>`:''}
-    ${notch==='hole'?`<circle cx="${Math.round(width/2)}" cy="${Math.round(height*0.026)}" r="${holeR}" fill="#14161f" fill-opacity="0.72" stroke="#ffffff" stroke-opacity="0.2" stroke-width="${stroke}"/>`:''}
+    <text x="${Math.round(width*0.06)}" y="${Math.round(topY*0.64)}" fill="#d7dce9" font-size="${fs}" font-family="system-ui,sans-serif" opacity="0.72">9:41</text>
+    <text x="${Math.round(width*0.94)}" y="${Math.round(topY*0.64)}" text-anchor="end" fill="#d7dce9" font-size="${fs}" font-family="system-ui,sans-serif" opacity="0.72">5G 100%</text>
+    ${notch==='island'?`<rect x="${Math.round((width-islandW)/2)}" y="${Math.round(height*0.013)}" width="${islandW}" height="${islandH}" rx="${islandR}" fill="#14161f" fill-opacity="0.78" stroke="#ffffff" stroke-opacity="0.22" stroke-width="${stroke}"/>`:''}
+    ${notch==='hole'?`<circle cx="${Math.round(width/2)}" cy="${Math.round(height*0.026)}" r="${holeR}" fill="#14161f" fill-opacity="0.78" stroke="#ffffff" stroke-opacity="0.22" stroke-width="${stroke}"/>`:''}
     ${notch!=='classic'?`<line x1="0" y1="${bottomY}" x2="${width}" y2="${bottomY}" stroke="#9b8cae" stroke-width="${stroke}" stroke-dasharray="${stroke*4} ${stroke*4}" opacity="0.45"/><rect x="${Math.round((width-homeW)/2)}" y="${Math.round(height*0.98)}" width="${homeW}" height="${homeH}" rx="${Math.round(homeH/2)}" fill="#c5cbd8" fill-opacity="0.65"/>`:''}
   </svg>`;
 }

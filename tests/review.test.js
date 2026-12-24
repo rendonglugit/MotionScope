@@ -71,11 +71,13 @@ test('stage layout decouples workbench canvas, animation container, and intrinsi
   assert.equal(placed.containerX,58);assert.equal(placed.containerY,205);assert.equal(placed.containerW,200);
   const auto=computeStageLayout({availableWidth:800,availableHeight:640,mediaWidth:512,mediaHeight:512,zoom:'fit'});
   assert.equal(auto.hasCanvas,false);assert.equal(auto.boardW,512);assert.equal(auto.containerX,0);
+  const inspectMode=computeStageLayout({stageMode:'inspect',availableWidth:800,availableHeight:640,canvasWidth:750,canvasHeight:1334,containerX:58,containerY:205,containerWidth:200,containerHeight:200,mediaWidth:512,mediaHeight:512,zoom:'fit'});
+  assert.equal(inspectMode.hasCanvas,false);assert.equal(inspectMode.boardW,512);assert.equal(inspectMode.containerW,512);assert.equal(inspectMode.containerX,0);
   const s=normalizeSettings({background:'room',device:'iphone16pro',containerX:58,containerY:-20,containerWidth:300,containerHeight:400,containerFit:'cover'},2);
-  assert.equal(s.background,'room');assert.equal(s.device,'iphone16pro');
+  assert.equal(s.stageMode,'phone');assert.equal(s.background,'room');assert.equal(s.device,'iphone16pro');
   assert.equal(s.canvasWidth,DEVICE_PRESETS.iphone16pro.width);assert.equal(s.canvasHeight,DEVICE_PRESETS.iphone16pro.height);
   assert.equal(s.containerX,58);assert.equal(s.containerY,-20);assert.equal(s.containerWidth,300);assert.equal(s.containerHeight,400);assert.equal(s.containerFit,'cover');
-  assert.equal(normalizeSettings({device:'none',canvasWidth:500,canvasHeight:500},2).canvasWidth,null);
+  assert.equal(normalizeSettings({device:'none',canvasWidth:500,canvasHeight:500},2).stageMode,'inspect');
 });
 test('container media transform decouples container aspect from intrinsic asset size',()=>{
   assert.deepEqual(computeContainerMediaTransform(750,1624,750,1334,'contain'),{scaleX:1,scaleY:1});
