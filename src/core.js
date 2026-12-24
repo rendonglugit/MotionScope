@@ -24,13 +24,26 @@ export function frameAt(delays, milliseconds) {
   return Math.max(0,delays.length-1);
 }
 export function frameTime(delays,index) { return delays.slice(0,index).reduce((a,b)=>a+b,0)/1000; }
+export const DEVICE_PRESETS = {
+  none: { label: '无手机框', width: null, height: null, notch: null },
+  iphone16pro: { label: 'iPhone 16 Pro · 1179×2556', width: 1179, height: 2556, notch: 'island' },
+  iphone8: { label: 'iPhone 8 / SE · 750×1334', width: 750, height: 1334, notch: 'classic' },
+  notch2x: { label: '2x 全面屏 · 750×1624', width: 750, height: 1624, notch: 'island' },
+  android2400: { label: 'Android 全面屏 · 1080×2400', width: 1080, height: 2400, notch: 'hole' },
+  hd1080: { label: '标准 16:9 · 1080×1920', width: 1080, height: 1920, notch: 'classic' },
+};
 export function normalizeSettings(input={},duration) {
   const validSpeed=[.25,.5,1,1.5,2],validZoom=['fit','0.5','1','1.5','2'],validFit=['contain','cover','fill'];
   const a=Number(input.rangeStart)||0,b=input.rangeEnd===null?null:Number(input.rangeEnd);
   const rangeValid=Number.isFinite(b)&&a>=0&&b>a&&b<=duration;
   const optDim=v=>{const n=Number(v);return v!==null&&v!==''&&Number.isFinite(n)&&n>=1&&n<=8192?Math.round(n):null;};
   const optPos=v=>{const n=Number(v);return v!==null&&v!==''&&Number.isFinite(n)?Math.max(-8192,Math.min(8192,Math.round(n))):null;};
-  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker',border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,canvasWidth:optDim(input.canvasWidth),canvasHeight:optDim(input.canvasHeight),containerX:optPos(input.containerX),containerY:optPos(input.containerY),containerWidth:optDim(input.containerWidth),containerHeight:optDim(input.containerHeight),containerFit:validFit.includes(String(input.containerFit))?String(input.containerFit):'contain'};
+  let cw=optDim(input.canvasWidth),ch=optDim(input.canvasHeight);
+  let device=typeof input.device==='string'&&(Object.hasOwn(DEVICE_PRESETS,input.device)||input.device==='custom')?input.device:(cw&&ch?'custom':'none');
+  if(device!=='none'&&device!=='custom'){cw=DEVICE_PRESETS[device].width;ch=DEVICE_PRESETS[device].height;}
+  if(device==='none'){cw=null;ch=null;}
+  if(device==='custom'&&(!cw||!ch)){device='none';cw=null;ch=null;}
+  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker',border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,device,canvasWidth:cw,canvasHeight:ch,containerX:optPos(input.containerX),containerY:optPos(input.containerY),containerWidth:optDim(input.containerWidth),containerHeight:optDim(input.containerHeight),containerFit:validFit.includes(String(input.containerFit))?String(input.containerFit):'contain'};
 }
 export function computeContainerMediaTransform(containerW,containerH,mediaW,mediaH,fit='contain') {
   const cw=Math.max(1,Number(containerW)||1),ch=Math.max(1,Number(containerH)||1),mw=Math.max(1,Number(mediaW)||1),mh=Math.max(1,Number(mediaH)||1);

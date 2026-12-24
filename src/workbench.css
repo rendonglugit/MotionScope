@@ -139,6 +139,9 @@ nav{margin-left:18px;gap:18px}.header-actions{gap:8px}.privacy{color:var(--muted
 .artboard.custom-container{outline:1px solid color-mix(in srgb,var(--accent) 55%,transparent)}
 .scene-mock{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
 .scene-mock[hidden]{display:none}.scene-mock svg,.scene-mock img{display:block;width:100%;height:100%;object-fit:fill;user-select:none}
+.device-overlay{position:absolute;inset:0;pointer-events:none;z-index:3;overflow:hidden}
+.device-overlay[hidden]{display:none}.device-overlay svg{display:block;width:100%;height:100%}
+#device-model{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;padding:4px 6px;font-size:11px;max-width:165px}
 .artboard{z-index:1;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .artboard.bordered{overflow:visible}
 .artboard-media{position:relative;flex:none;transform-origin:center}
