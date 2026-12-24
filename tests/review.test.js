@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {validateLottie,validateMeta,findLocal,expandFiles,reconcileTimeline,normalizeSettings,selectCompanion,manifestPath,computeSceneLayout} from '../src/core.js';
+import {validateLottie,validateMeta,findLocal,expandFiles,reconcileTimeline,normalizeSettings,selectCompanion,manifestPath,computeSceneLayout,computeContainerMediaTransform} from '../src/core.js';
 import {parseVapc,validateVap,resolveVap} from '../src/adapters/vap-config.js';
 import {demoData} from '../src/demo.js';
 const sample=async name=>new File([await readFile(new URL('../public/samples/'+name,import.meta.url))],name);
@@ -69,6 +69,13 @@ test('scene layout scales relative to design width and preserves normalized scen
   assert.ok(Math.abs(wide.scale-360/1500)<1e-6);
   const custom=computeSceneLayout({availableWidth:800,availableHeight:640,artWidth:512,artHeight:512,sceneAspect:1080/2340,sceneNaturalWidth:1080,sceneBase:'auto',sceneScale:'0.5',sceneX:0.25,sceneY:-0.5});
   assert.equal(custom.designWidth,1080);assert.ok(Math.abs(custom.offsetX-custom.sceneWidth*0.25)<1e-6);
-  const s=normalizeSettings({background:'room',sceneBase:'1080',sceneScale:'0.75',sceneX:5,sceneY:-0.25},2);
+  const s=normalizeSettings({background:'room',sceneBase:'1080',sceneScale:'0.75',sceneX:5,sceneY:-0.25,containerWidth:750,containerHeight:1624,containerFit:'cover'},2);
   assert.equal(s.background,'room');assert.equal(s.sceneBase,'1080');assert.equal(s.sceneScale,'0.75');assert.equal(s.sceneX,1.2);assert.equal(s.sceneY,-0.25);
+  assert.equal(s.containerWidth,750);assert.equal(s.containerHeight,1624);assert.equal(s.containerFit,'cover');
+});
+test('container media transform decouples container aspect from intrinsic asset size',()=>{
+  assert.deepEqual(computeContainerMediaTransform(750,1624,750,1334,'contain'),{scaleX:1,scaleY:1});
+  assert.ok(Math.abs(computeContainerMediaTransform(750,1624,750,1334,'cover').scaleX-1624/1334)<1e-6);
+  const fill=computeContainerMediaTransform(300,600,150,150,'fill');
+  assert.deepEqual(fill,{scaleX:2,scaleY:4});
 });

@@ -25,11 +25,18 @@ export function frameAt(delays, milliseconds) {
 }
 export function frameTime(delays,index) { return delays.slice(0,index).reduce((a,b)=>a+b,0)/1000; }
 export function normalizeSettings(input={},duration) {
-  const validSpeed=[.25,.5,1,1.5,2],validZoom=['fit','0.5','1','1.5','2'],validBase=['auto','375','750','1080'],validSceneScale=['auto','0.25','0.5','0.75','1','1.25','1.5'];
+  const validSpeed=[.25,.5,1,1.5,2],validZoom=['fit','0.5','1','1.5','2'],validBase=['auto','375','750','1080'],validSceneScale=['auto','0.25','0.5','0.75','1','1.25','1.5'],validFit=['contain','cover','fill'];
   const a=Number(input.rangeStart)||0,b=input.rangeEnd===null?null:Number(input.rangeEnd);
   const rangeValid=Number.isFinite(b)&&a>=0&&b>a&&b<=duration;
   const clampOffset=v=>Number.isFinite(Number(v))?Math.max(-1.2,Math.min(1.2,Number(v))):0;
-  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker',border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,sceneBase:validBase.includes(String(input.sceneBase))?String(input.sceneBase):'auto',sceneScale:validSceneScale.includes(String(input.sceneScale))?String(input.sceneScale):'auto',sceneX:clampOffset(input.sceneX),sceneY:clampOffset(input.sceneY)};
+  const optDim=v=>{const n=Number(v);return v!==null&&v!==''&&Number.isFinite(n)&&n>=1&&n<=8192?Math.round(n):null;};
+  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker',border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,sceneBase:validBase.includes(String(input.sceneBase))?String(input.sceneBase):'auto',sceneScale:validSceneScale.includes(String(input.sceneScale))?String(input.sceneScale):'auto',sceneX:clampOffset(input.sceneX),sceneY:clampOffset(input.sceneY),containerWidth:optDim(input.containerWidth),containerHeight:optDim(input.containerHeight),containerFit:validFit.includes(String(input.containerFit))?String(input.containerFit):'contain'};
+}
+export function computeContainerMediaTransform(containerW,containerH,mediaW,mediaH,fit='contain') {
+  const cw=Math.max(1,Number(containerW)||1),ch=Math.max(1,Number(containerH)||1),mw=Math.max(1,Number(mediaW)||1),mh=Math.max(1,Number(mediaH)||1);
+  if(fit==='fill')return {scaleX:cw/mw,scaleY:ch/mh};
+  const s=fit==='cover'?Math.max(cw/mw,ch/mh):Math.min(cw/mw,ch/mh);
+  return {scaleX:s,scaleY:s};
 }
 export function computeSceneLayout({availableWidth,availableHeight,artWidth,artHeight,sceneAspect=9/16,sceneNaturalWidth=750,sceneBase='auto',sceneScale='auto',sceneX=0,sceneY=0}) {
   const ratio=Number.isFinite(sceneAspect)&&sceneAspect>0?sceneAspect:9/16;
