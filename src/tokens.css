@@ -1,1 +1,17 @@
-:root{--bg:#f8f8fb;--ink:#413a50;--muted:#9a93a5;--accent:#8062d6;--line:#eeebf2;--custom-bg:#eae6f3}
+/* Workbench tokens: neutral surfaces, teal accent, semantic contrast. */
+:root{
+  color-scheme:light;
+  --bg:#edf0f4;--panel:#ffffff;--subtle:#f7f8fa;--soft:#f1f4f7;--hover:#e9edf2;--line:#d9dfe7;--line-strong:#bcc7d4;
+  --ink:#172334;--muted:#536274;--faint:#708094;--accent:#176d72;--accent-ink:#fff;--selected:#e2f2f1;--selected-line:#a7d4d2;
+  --good:#16784e;--warning:#945a0e;--bad:#b13548;--good-bg:#e5f5ed;--warn-bg:#fff3dd;--bad-bg:#fdebee;
+  --stage:#e6eaf0;--check-a:#f9fafb;--check-b:#dbe1e8;--custom-bg:#eae6f3;--shadow:0 18px 50px #23374e13;--radius:8px;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#11161d;--panel:#1a212b;--subtle:#1e2732;--soft:#212b36;--hover:#2a3846;--line:#344150;--line-strong:#526171;
+  --ink:#e6edf4;--muted:#aebdc9;--faint:#91a3b5;--accent:#75d5cb;--accent-ink:#10282b;--selected:#203e42;--selected-line:#427879;
+  --good:#88d7ae;--warning:#f0c279;--bad:#ff9bab;--good-bg:#203b34;--warn-bg:#493923;--bad-bg:#492c38;
+  --stage:#111820;--check-a:#303a46;--check-b:#3a4755;--shadow:0 18px 50px #0004;
+}

@@ -32,7 +32,7 @@ export const DEVICE_PRESETS = {
   android2400: { label: 'Android 全面屏 · 1080×2400', width: 1080, height: 2400, notch: 'hole' },
   hd1080: { label: '标准 16:9 · 1080×1920', width: 1080, height: 1920, notch: 'classic' },
 };
-export function normalizeSettings(input={},duration) {
+export function normalizeSettings(input={},duration,{allowScene=false}={}) {
   const validSpeed=[.25,.5,1,1.5,2],validZoom=['fit','0.5','1','1.5','2'],validFit=['contain','cover','fill'];
   const a=Number(input.rangeStart)||0,b=input.rangeEnd===null?null:Number(input.rangeEnd);
   const rangeValid=Number.isFinite(b)&&a>=0&&b>a&&b<=duration;
@@ -43,9 +43,15 @@ export function normalizeSettings(input={},duration) {
   if(device!=='none'&&device!=='custom'){cw=DEVICE_PRESETS[device].width;ch=DEVICE_PRESETS[device].height;}
   if(device==='none'){cw=null;ch=null;}
   if(device==='custom'&&(!cw||!ch)){device='none';cw=null;ch=null;}
-  const bg=['checker','white','dark','custom','room','live'].includes(input.background)?input.background:'checker';
-  const stageMode=['inspect','phone'].includes(input.stageMode)?input.stageMode:((device!=='none'||['room','live'].includes(bg))?'phone':'inspect');
-  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:bg,border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,stageMode,device,canvasWidth:cw,canvasHeight:ch,containerX:optPos(input.containerX),containerY:optPos(input.containerY),containerWidth:optDim(input.containerWidth),containerHeight:optDim(input.containerHeight),containerFit:validFit.includes(String(input.containerFit))?String(input.containerFit):'contain'};
+  const simple=['checker','white','dark','custom'];
+  const allowedPhone=[...simple,'room','live',...(allowScene?['scene']:[])];
+  const requested=typeof input.background==='string'?input.background:'checker';
+  const stageMode=['inspect','phone'].includes(input.stageMode)?input.stageMode:((device!=='none'||['room','live','scene'].includes(requested))?'phone':'inspect');
+  const inspectBackground=simple.includes(input.inspectBackground)?input.inspectBackground:simple.includes(requested)?requested:'checker';
+  const phoneBackground=allowedPhone.includes(input.phoneBackground)?input.phoneBackground:allowedPhone.includes(requested)?requested:'checker';
+  if(stageMode==='phone'&&device==='none'){device='iphone16pro';cw=DEVICE_PRESETS[device].width;ch=DEVICE_PRESETS[device].height;}
+  const bg=stageMode==='phone'?phoneBackground:inspectBackground;
+  return {time:Math.max(0,Math.min(Number(input.time)||0,duration)),playing:false,speed:validSpeed.includes(+input.speed)?+input.speed:1,zoom:validZoom.includes(String(input.zoom))?String(input.zoom):'fit',color:/^#[0-9a-f]{6}$/i.test(input.color)?input.color:'#eae6f3',background:bg,inspectBackground,phoneBackground,border:input.border===true,loop:input.loop!==false,rangeStart:rangeValid?a:0,rangeEnd:rangeValid?b:null,stageMode,device,canvasWidth:cw,canvasHeight:ch,containerX:optPos(input.containerX),containerY:optPos(input.containerY),containerWidth:optDim(input.containerWidth),containerHeight:optDim(input.containerHeight),containerFit:validFit.includes(String(input.containerFit))?String(input.containerFit):'contain'};
 }
 export function computeContainerMediaTransform(containerW,containerH,mediaW,mediaH,fit='contain') {
   const cw=Math.max(1,Number(containerW)||1),ch=Math.max(1,Number(containerH)||1),mw=Math.max(1,Number(mediaW)||1),mh=Math.max(1,Number(mediaH)||1);
@@ -66,6 +72,16 @@ export function computeStageLayout({stageMode='phone',availableWidth,availableHe
   const x=hasCanvas?(Number.isFinite(containerX)?containerX:Math.round((boardW-cw)/2)):0;
   const y=hasCanvas?(Number.isFinite(containerY)?containerY:Math.round((boardH-ch)/2)):0;
   return {hasCanvas,boardW,boardH,viewScale,scaledW:boardW*viewScale,scaledH:boardH*viewScale,containerX:x,containerY:y,containerW:cw,containerH:ch};
+}
+// Focus is a fixed crop, not a scroll-to guess. Center the player even at screen edges.
+export function computeFocusLayout(layout,availableWidth,availableHeight){
+  const width=Math.max(1,availableWidth),height=Math.max(1,availableHeight);
+  const scale=Math.max(.01,Math.min(width*.78/layout.containerW,height*.78/layout.containerH,2.5));
+  return {width,height,scale,left:width/2-(layout.containerX+layout.containerW/2)*scale,top:height/2-(layout.containerY+layout.containerH/2)*scale};
+}
+export function playbackStart(time,duration,rangeStart=0,rangeEnd=null){
+  const end=rangeEnd??duration;
+  return time<rangeStart||time>=end-Math.min(.03,(end-rangeStart)/4)?rangeStart:null;
 }
 export function validateGrid(imageWidth,imageHeight,{columns,rows,count,fps}) {
   assert([columns,rows,count,fps].every(Number.isFinite),'网格参数必须为数字。');

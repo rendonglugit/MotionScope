@@ -57,3 +57,12 @@ test('portable Markdown summary includes pending state, times and escaped notes 
   assert.ok(text.includes('待检查')&&text.includes('0.500s / F12')&&text.includes('阻塞问题'));
   assert.ok(!text.includes('<img>'));assert.ok(text.includes('不代表 Android / iOS'));
 });
+test('phone templates use the selected screen ratio and do not duplicate status chrome',async()=>{
+  const {sceneMockup,deviceOverlay}=await import('../src/scenes.js');
+  const room=sceneMockup('room',1080,2400);
+  assert.ok(room.includes('viewBox="0 0 360 800"'));
+  assert.ok(room.includes('preserveAspectRatio="none"'));
+  assert.equal((room.match(/麦位 [1-8]/g)||[]).length,8);
+  assert.ok(!room.includes('9:41'));
+  assert.equal((deviceOverlay('hole',1080,2400).match(/9:41/g)||[]).length,1);
+});

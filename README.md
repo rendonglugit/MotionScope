@@ -1,8 +1,8 @@
 # MotionScope
 
-**Local-first animation review & handoff workbench · v0.3.1**
+**Local-first animation review & handoff workbench · v0.4.0**
 
-[![Live Demo](https://img.shields.io/badge/Live-Demo-8062D6?style=for-the-badge&logo=githubpages&logoColor=white)](https://rendonglugit.github.io/MotionScope/)
+[![Live Demo](https://img.shields.io/badge/Live-Demo-176D72?style=for-the-badge&logo=githubpages&logoColor=white)](https://rendonglugit.github.io/MotionScope/)
 [![Deploy GitHub Pages](https://github.com/rendonglugit/MotionScope/actions/workflows/pages.yml/badge.svg)](https://github.com/rendonglugit/MotionScope/actions/workflows/pages.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
@@ -16,9 +16,19 @@
 
 1. 打开[在线工作台](https://rendonglugit.github.io/MotionScope/)，直接选择内置示例体验，无需安装。
 2. 拖入自己的动画文件或完整素材包，检查尺寸、时长、资源依赖和播放效果。
-3. 设置透明背景，或选择手机机型（如 iPhone 16 Pro / Android 全面屏）与 9:16 语聊房 / 直播间场景，调整「播放器」尺寸、位置与 `Contain / Cover / Fill` 适配；定位关键帧、固定参考帧进行版本对比。
-4. 进入「动态资源」，确认业务字段、应用测试数据，再进入「验收」记录问题和规格约束。
-5. 复制 Markdown 摘要或导出 JSON 检查配置，与原素材包分别交接；接收方重新导入素材后恢复检查记录。
+3. 默认进入「素材检查」，在干净画板中检查透明边缘、逐帧和版本对比；切换「手机场景」后，从右侧「场景」选择机型、业务模板或本地截图，调整播放器尺寸、位置与 `Contain / Cover / Fill` 适配。整机全览用于布局，聚焦播放器用于观察。
+4. 进入「动态」，编辑文字或图片，再应用单槽、全部草稿或批量测试数据；高级设置用于确认业务字段和适配。进入「验收」记录问题及规格规则。
+5. 「标记问题」会暂停当前帧；在验收页记录后可跳转复查。「导出报告」包含元信息和检查记录，「导出配置」用于恢复，两者均为 JSON；也可复制 Markdown 摘要。原素材与报告分别交接。
+
+## v0.4 工作台重构
+
+- **重新组织操作路径**：素材库、专注预览、检查面板三列；中等屏幕可独立展开预览或检查，手机端在三视图间切换。浅色与深色共享语义化颜色与统一控件。
+- **素材检查 / 手机场景明确分离**：不同背景独立保存，手机设置集中在「场景」，素材模式不会响应隐藏的容器操作；每份素材保留自身的时间、机型、布局与截图会话。
+- **场景真实几何**：聚焦使用明确裁切与中心变换，边界展示不改变 Cover 裁切；模拟场景适应机型比例，系统装饰只绘制一次。
+- **交付准确性**：场景布局或背景变化使相关检查回到待检查；导出配置不含背景截图，恢复时不会伪造该场景已验收。A–B 范围内播放、逐帧、验收草稿与动态槽位筛选状态更稳定。
+- **功能不减配**：保留 10 类格式、12 个示例、动态替换、Spine / 雪碧图配置、版本对比、规格规则、JSON / Markdown 交接与本地处理约束。
+
+[交互重构、缺陷与测试记录](docs/workbench-v04.md)。
 
 ## v0.3.1 可靠性修复
 
@@ -45,11 +55,11 @@ v0.2 建立了版本对比、场景模拟、规格约束、问题标记和验收
 | --- | --- |
 | 导入与素材管理 | 10 类格式、12 个内置示例；文件、多文件、文件夹、ZIP / dotLottie；独立素材包关联、同名冲突与缺失提示 |
 | 播放与检查 | 播放 / 暂停、逐帧、帧索引跳转、倍速、循环、A–B 区间（I/O 设置候选点）；尺寸、体积、时长、帧率、帧数来源、播放器版本 |
-| 场景与画面 | 透明棋盘、白色、深色、自定义背景和房间截图；热门手机机型框（iPhone 16 Pro / iPhone 8 / 2x 全面屏 / Android 1080×2400 / 1080×1920）及灵动岛/挖孔/Home Bar 安全区参考线；语聊房及直播间模拟；播放器 View 独立宽高、`Contain / Cover / Fill`、拖拽/快捷业务定位（主持位/麦位/横幅/礼物区）、统一画板缩放、边界透视、原始透明帧 PNG 导出 |
+| 场景与画面 | 透明棋盘、白色、深色、自定义背景和房间截图；热门手机机型框（iPhone 16 Pro / iPhone 8 / 2x 全面屏 / Android 1080×2400 / 1080×1920）及灵动岛/挖孔/Home Bar 安全区参考线；语聊房及直播间模拟；播放器 View 独立宽高、`Contain / Cover / Fill`、拖拽/快捷业务定位（主持位/麦位/横幅/礼物区）、独立素材检查与整机 / 聚焦观察、边界提示、原始透明帧 PNG 导出 |
 | 版本对比 | 固定参考帧 A，与另一素材或时间点 B 并排、同尺寸、同投影滑动及透明像素差异图；不启动第二个解码器 |
 | 验收协作 | 手动检查清单、项目规格规则、帧时间点问题标记及解决状态；复制 Markdown 摘要、导出可恢复 JSON 配置 |
 | 格式专属 | 动态槽位与 API 参考；Spine 动作、皮肤及调试骨骼；规则雪碧图行列、有效帧数、FPS、原图与网格预览 |
-| 界面 | 系统 / 浅色 / 深色主题、本地与示例素材筛选及移除、窄屏素材 / 预览 / 检查三视图 |
+| 界面 | 系统 / 浅色 / 深色主题、本地与示例素材筛选及移除、平板双区域布局、手机素材 / 预览 / 检查三视图 |
 
 内置示例覆盖 Lottie、PAG、SVGA、VAP、YYEVA、Spine、Spritesheet、APNG、WebP、GIF，可下载；来源与许可见素材信息及 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
@@ -141,16 +151,18 @@ VAP 使用视频解码帧同步调度，暂停后停止绘制，连续拖动进�
 
 没有上传接口或云端存储。本地导入不会自动发送文件；远程 Lottie 图片不会自动请求。默认示例和运行时来自本站。图片替换只接收本地文件。
 
-导出配置包含手动输入的文字（可能是昵称），发送前请检查。报告、素材文件需通过你选择的渠道另行发送；github.io 链接本身不能让别人读取你的本地素材。配置 v2 恢复校验主文件及素材包相对路径、大小、SHA-256，并记录原始动态图片哈希；恢复失败不会覆盖原检查记录，待补原图的相关检查项将回到待检查。兼容 v1（仅主文件校验，提示重新导出）。图片及自定义截图场景需重新选择；内置模拟场景可恢复。报告包含验收清单、问题说明和对比元数据，不包含对比图片。关闭页面后素材与验收记录不保留，需主动导出；仅主题偏好本地持久化。
+导出配置包含手动输入的文字（可能是昵称），发送前请检查。报告、素材文件需通过你选择的渠道另行发送；github.io 链接本身不能让别人读取你的本地素材。配置 v2 恢复校验主文件及素材包相对路径、大小、SHA-256，并记录原始动态图片哈希；恢复失败不会覆盖原检查记录，待补原图的相关检查项将回到待检查。兼容 v1（仅主文件校验，提示重新导出）。图片及自定义截图场景需重新选择；含截图的恢复会重置透明/场景/真机验收状态，内置模拟场景可恢复。单份截图最多 20 MB，会话截图合计最多 80 MB。报告包含验收清单、问题说明和对比元数据，不包含对比图片。关闭页面后素材与验收记录不保留，需主动导出；仅主题偏好本地持久化。
 
 ## 结构与扩展
 
-- `src/main.js`：工作台、文件列表、交接配置与播放调度。
+- `src/layout.js` / `src/style.css` / `src/tokens.css`：工作台视图、响应式布局与主题规范。
+- `src/main.js`：工作台状态、文件列表、交接配置、场景几何与播放调度。
 - `src/core.js`：格式识别、资源关联、ZIP 限制、动图元信息及网格校验。
 - `src/adapters/`：各格式适配器，统一 `meta / seek / snapshot / destroy` 基础接口，动态格式实现 `replaceBatch`。
 - `src/dynamic.js` / `src/dynamic-panel.js`：动态槽位模型、绑定契约、测试数据、图片适配以及验收界面。
 - `public/samples/`：随站点发布的默认素材。
-- `tests/core.test.js`：解析边界、时间语义、资源关联、压缩包、默认文件真实性。
+- `tests/core.test.js`：解析边界、时间语义、双模式、聚焦几何、资源关联、压缩包、默认文件真实性。
+- `tests/browser-review.py` / `tests/browser-ux.py`：浏览器回归、实际样例加载和响应式交互检查（Python Playwright）。
 - `tests/review.test.js`：元数据校验、VAP box、素材包隔离与配置路径/时间线回归。
 - `tests/dynamic.test.js`：图文独立槽位、配置恢复、业务绑定、图片适配、文本测试数据。
 - `scripts/`：原创示例生成、官方示例采集、许可收集。
@@ -164,6 +176,7 @@ VAP 使用视频解码帧同步调度，暂停后停止绘制，连续拖动进�
 
 ## 文档索引
 
+- [工作台重构与逻辑审查 v0.4](docs/workbench-v04.md)
 - [工作台设计与竞品调研 v0.2](docs/workbench-v02.md)
 - [v0.3.1 缺陷回归与边界](docs/reliability-v031.md)
 - [动态资源验收工作台 v0.3](docs/dynamic-workbench.md)

@@ -15,3 +15,27 @@ test('imported configuration cannot inject invalid speed, CSS or loop ranges',()
 test('resource resolution keeps bundle paths and rejects ambiguous filenames',()=>{const a={name:'a.png',localPath:'one/img/a.png'},b={name:'a.png',localPath:'two/img/a.png'};assert.equal(findLocal([a,b],'img/a.png','one/animation.json'),a);assert.throws(()=>findLocal([a,b],'a.png'),/同名/);assert.equal(findLocal([a],'missing.png'),undefined);});
 test('ZIP expands local resource paths and rejects oversized inputs',async()=>{const {default:JSZip}=await import('jszip');const z=new JSZip();z.file('img/avatar.png','abc');z.file('animation.json','{}');const f=new File([await z.generateAsync({type:'uint8array'})],'bundle.zip');const list=await expandFiles([f]);assert.equal(list.length,2);assert.ok(list.some(f=>f.localPath==='bundle/img/avatar.png'));await assert.rejects(()=>expandFiles([{name:'large.pag',size:101*1024*1024}]),/100 MB/);});
 test('default sample signatures are actual formats, not renamed images',async()=>{assert.equal(new Uint8Array(await sample('logo.pag'))[0],80);const svga=new Uint8Array(await sample('rose.svga'));assert.equal(svga[0],0x78);for(const name of ['vap-gift.mp4','yyeva-gift.mp4']){const data=new Uint8Array(await sample(name));assert.equal(String.fromCharCode(...data.slice(4,8)),'ftyp');}const gif=new Uint8Array(await sample('sparkle.gif'));assert.match(String.fromCharCode(...gif.slice(0,6)),/^GIF8/);});
+test('dual mode backgrounds are independent and old scene reports normalize safely',()=>{
+  const state=normalizeSettings({stageMode:'inspect',background:'room',inspectBackground:'white',phoneBackground:'room',device:'iphone16pro'},4);
+  assert.equal(state.background,'white');assert.equal(state.phoneBackground,'room');
+  const phone=normalizeSettings({...state,stageMode:'phone'},4);assert.equal(phone.background,'room');
+  const screenshot=normalizeSettings({stageMode:'phone',background:'scene',phoneBackground:'scene',device:'custom',canvasWidth:100,canvasHeight:200},4);
+  assert.equal(screenshot.background,'checker');assert.equal(screenshot.phoneBackground,'checker');
+  assert.equal(normalizeSettings({...screenshot,phoneBackground:'scene'},4,{allowScene:true}).background,'scene');
+  assert.equal(normalizeSettings({stageMode:'phone'},4).device,'iphone16pro');
+});
+test('focus crop centers the player even at device edges and bounds the zoom',async()=>{
+  const {computeStageLayout,computeFocusLayout}=await import('../src/core.js');
+  const layout=computeStageLayout({availableWidth:500,availableHeight:400,canvasWidth:1080,canvasHeight:2400,containerX:-80,containerY:2100,containerWidth:420,containerHeight:240});
+  const f=computeFocusLayout(layout,500,400);
+  assert.equal(f.left+(layout.containerX+layout.containerW/2)*f.scale,250);
+  assert.equal(f.top+(layout.containerY+layout.containerH/2)*f.scale,200);
+  assert.ok(layout.containerW*f.scale<=500*.78+1e-6);
+  assert.ok(layout.containerH*f.scale<=400*.78+1e-6);
+});
+test('play starts at A when outside the selected interval, not in an unrelated earlier frame',async()=>{
+  const {playbackStart}=await import('../src/core.js');
+  assert.equal(playbackStart(0,4,1,3),1);assert.equal(playbackStart(3,4,1,3),1);
+  assert.equal(playbackStart(1.5,4,1,3),null);assert.equal(playbackStart(3.99,4,0,null),0);
+  assert.equal(playbackStart(1.005,4,1,1.02),null);
+});

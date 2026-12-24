@@ -83,6 +83,7 @@ const INVALIDATION={
   geometry:['spec','alpha','loop','dynamic','scene','device'],
   settings:['alpha','loop','dynamic','scene','device'],
   scene:['alpha','scene','device'],
+  sceneGeometry:['scene','device'],
   budget:['spec','device'],
 };
 export function invalidateReview(review,reason){
