@@ -36,7 +36,9 @@ export async function spineAdapter(file,files,host,urls) {
     renderer=new S.SceneRenderer(c,gl);let selected=data.animations[0].name,skin=data.skins[0]?.name||'',extraSkins=[],debug=false;
     const state=new S.AnimationState(new S.AnimationStateData(data));let entry,lastTime=0;
     const declaredSize=Number.isFinite(data.width)&&Number.isFinite(data.height)&&data.width>0&&data.height>0;
-    const meta={format:'Spine',width:declaredSize?data.width:c.width,height:declaredSize?data.height:c.height,dimensionSource:declaredSize?'骨架声明范围（世界坐标单位）':'未声明骨架尺寸，使用预览分辨率',captureWidth:c.width,captureHeight:c.height,duration:data.animations[0].duration,fps:30,frames:Math.ceil(data.animations[0].duration*30-1e-5),frameSource:'30 FPS 检查采样，非源帧数',runtime:'spine-webgl 4.2.120',version};
+    const sampleTiming=d=>{const duration=d>0?d:1/30;return {duration,frames:Math.max(1,Math.ceil(duration*30-1e-5))};};
+    const initialTiming=sampleTiming(data.animations[0].duration);
+    const meta={format:'Spine',width:declaredSize?data.width:c.width,height:declaredSize?data.height:c.height,dimensionSource:declaredSize?'骨架声明范围（世界坐标单位）':'未声明骨架尺寸，使用预览分辨率',captureWidth:c.width,captureHeight:c.height,...initialTiming,fps:30,frameSource:'30 FPS 检查采样，非源帧数',runtime:'spine-webgl 4.2.120',version};
     validateMeta(meta);
     const resources=[],regionSlots=new Map();let customSkin=null,replacementTextures=[],replacements=new Map();
     for(const sk of data.skins)for(const e of sk.getAttachments()){
@@ -97,7 +99,7 @@ export async function spineAdapter(file,files,host,urls) {
     function skinNames(names,base){return Array.isArray(names)?[...new Set(names.filter(x=>typeof x==='string'&&!!x&&x!==base&&!!data.findSkin(x)))].slice(0,20):[];}
     const getSettings=()=>({action:selected,skin,extraSkins:[...extraSkins],debug});
     function applyView(settings,time){
-      const action=data.findAnimation(settings.action),duration=action.duration,frames=Math.ceil(duration*30-1e-5);
+      const action=data.findAnimation(settings.action),{duration,frames}=sampleTiming(action.duration);
       validateMeta({...meta,duration,frames});
       selected=settings.action;skin=settings.skin;extraSkins=settings.extraSkins;debug=settings.debug;
       Object.assign(meta,{duration,frames});rebuildView(Math.min(time,duration));
